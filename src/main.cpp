@@ -1,9 +1,11 @@
 #include <Arduino.h>
-#include <BleKeyboard.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <cstdlib>
 
+#include "ble_combo.h"
 #include "web_ui.h"
+#include "ws_server.h"
 
 namespace {
 
@@ -12,8 +14,9 @@ constexpr char kApPassword[] = "12345678";
 const IPAddress kApIp(192, 168, 4, 1);
 const IPAddress kApSubnet(255, 255, 255, 0);
 
-BleKeyboard bleKeyboard("ESP32 Keyboard", "Espressif", 100);
+BleCombo bleCombo("ESP32-Combo", "Espressif", 100);
 WebServer server(80);
+SimpleWsServer wsServer(81);
 
 bool wasConnected = false;
 bool serialWarnedDisconnected = false;
@@ -34,6 +37,11 @@ constexpr SingleKeyEntry kSingleKeys[] = {
     {"space", ' '},
     {"tab", KEY_TAB},
     {"esc", KEY_ESC},
+    {"delete", KEY_DELETE},
+    {"home", KEY_HOME},
+    {"end", KEY_END},
+    {"page_up", KEY_PAGE_UP},
+    {"page_down", KEY_PAGE_DOWN},
     {"up", KEY_UP_ARROW},
     {"down", KEY_DOWN_ARROW},
     {"left", KEY_LEFT_ARROW},
@@ -52,28 +60,34 @@ void sendJson(int statusCode, bool ok, const char* message) {
   snprintf(buf, sizeof(buf),
            "{\"ok\":%s,\"connected\":%s,\"message\":\"%s\"}",
            ok ? "true" : "false",
-           bleKeyboard.isConnected() ? "true" : "false",
+           bleCombo.isConnected() ? "true" : "false",
            message);
   server.send(statusCode, "application/json; charset=utf-8", buf);
 }
 
 void sendComboKey(uint8_t modifier, uint8_t key) {
-  bleKeyboard.press(modifier);
-  bleKeyboard.press(key);
+  bleCombo.press(modifier);
+  bleCombo.press(key);
   delay(30);
-  bleKeyboard.releaseAll();
+  bleCombo.releaseAll();
 }
 
 bool dispatchSpecialKey(const String& keyName) {
+  if (keyName == "ralt") {
+    bleCombo.press(KEY_RIGHT_ALT);
+    delay(35);
+    bleCombo.release(KEY_RIGHT_ALT);
+    return true;
+  }
   for (const auto& entry : kSingleKeys) {
     if (keyName == entry.name) {
-      bleKeyboard.write(entry.code);
+      bleCombo.write(entry.code);
       return true;
     }
   }
   for (const auto& entry : kMediaKeys) {
     if (keyName == entry.name) {
-      bleKeyboard.write(*entry.report);
+      bleCombo.write(*entry.report);
       return true;
     }
   }
@@ -85,7 +99,45 @@ bool dispatchSpecialKey(const String& keyName) {
     sendComboKey(KEY_LEFT_CTRL, 'v');
     return true;
   }
+  if (keyName == "ctrl_x") {
+    sendComboKey(KEY_LEFT_CTRL, 'x');
+    return true;
+  }
+  if (keyName == "ctrl_z") {
+    sendComboKey(KEY_LEFT_CTRL, 'z');
+    return true;
+  }
+  if (keyName == "ctrl_a") {
+    sendComboKey(KEY_LEFT_CTRL, 'a');
+    return true;
+  }
   return false;
+}
+
+uint8_t parseMouseButton(const String& name) {
+  if (name == "left" || name == "l") {
+    return MOUSE_LEFT;
+  }
+  if (name == "right" || name == "r") {
+    return MOUSE_RIGHT;
+  }
+  if (name == "middle" || name == "m") {
+    return MOUSE_MIDDLE;
+  }
+  return 0;
+}
+
+uint8_t parseMouseButtonChar(char ch) {
+  switch (ch) {
+    case 'l':
+      return MOUSE_LEFT;
+    case 'r':
+      return MOUSE_RIGHT;
+    case 'm':
+      return MOUSE_MIDDLE;
+    default:
+      return 0;
+  }
 }
 
 void handleRoot() {
@@ -93,11 +145,13 @@ void handleRoot() {
 }
 
 void handleStatus() {
-  char buf[96];
+  char buf[128];
   snprintf(buf, sizeof(buf),
-           "{\"connected\":%s,\"stations\":%d}",
-           bleKeyboard.isConnected() ? "true" : "false",
-           WiFi.softAPgetStationNum());
+           "{\"connected\":%s,\"stations\":%d,\"ws\":%u,\"buttons\":%u}",
+           bleCombo.isConnected() ? "true" : "false",
+           WiFi.softAPgetStationNum(),
+           static_cast<unsigned>(wsServer.connectedCount()),
+           static_cast<unsigned>(bleCombo.mouseButtons()));
   server.send(200, "application/json; charset=utf-8", buf);
 }
 
@@ -121,21 +175,20 @@ constexpr const char* kCompatConsonant[30] = {
 
 void sendAsciiKeySequence(const char* seq) {
   while (*seq != '\0') {
-    bleKeyboard.write(static_cast<uint8_t>(*seq));
+    bleCombo.write(static_cast<uint8_t>(*seq));
     ++seq;
   }
 }
 
-void sendUtf8Text(const String& text, bool convertHangul) {
-  const auto* data = reinterpret_cast<const uint8_t*>(text.c_str());
-  const size_t len = text.length();
+void sendUtf8Text(const char* str, size_t len, bool convertHangul) {
+  const auto* data = reinterpret_cast<const uint8_t*>(str);
   size_t i = 0;
 
   while (i < len) {
     const uint8_t b0 = data[i];
     if (b0 < 0x80) {
       if (b0 != '\r') {
-        bleKeyboard.write(b0);
+        bleCombo.write(b0);
       }
       ++i;
       continue;
@@ -177,7 +230,7 @@ void sendUtf8Text(const String& text, bool convertHangul) {
 }
 
 void handleText() {
-  if (!bleKeyboard.isConnected()) {
+  if (!bleCombo.isConnected()) {
     sendJson(200, false, "BLE 미연결 (호스트와 먼저 페어링하세요)");
     return;
   }
@@ -192,10 +245,10 @@ void handleText() {
   }
 
   if (text.length() > 0) {
-    sendUtf8Text(text, convertHangul);
+    sendUtf8Text(text.c_str(), text.length(), convertHangul);
   }
   if (withEnter) {
-    bleKeyboard.write(KEY_RETURN);
+    bleCombo.write(KEY_RETURN);
   }
 
   Serial.printf("[Web] Sent text (%u bytes, enter=%d, hangul=%d)\n",
@@ -206,7 +259,7 @@ void handleText() {
 }
 
 void handleKey() {
-  if (!bleKeyboard.isConnected()) {
+  if (!bleCombo.isConnected()) {
     sendJson(200, false, "BLE 미연결 (호스트와 먼저 페어링하세요)");
     return;
   }
@@ -221,12 +274,140 @@ void handleKey() {
   sendJson(200, true, "키 전송 완료");
 }
 
+void handleMouseMove() {
+  if (!bleCombo.isConnected()) {
+    sendJson(200, false, "BLE 미연결 (호스트와 먼저 페어링하세요)");
+    return;
+  }
+
+  const int dx = server.arg("dx").toInt();
+  const int dy = server.arg("dy").toInt();
+  const int wheel = server.arg("wheel").toInt();
+  if (dx == 0 && dy == 0 && wheel == 0) {
+    sendJson(200, true, "ok");
+    return;
+  }
+
+  bleCombo.mouseMove(dx, dy, wheel);
+  sendJson(200, true, "ok");
+}
+
+void handleMouseClick() {
+  if (!bleCombo.isConnected()) {
+    sendJson(200, false, "BLE 미연결 (호스트와 먼저 페어링하세요)");
+    return;
+  }
+
+  const uint8_t btn = parseMouseButton(server.arg("btn"));
+  if (btn == 0) {
+    sendJson(400, false, "지원하지 않는 마우스 버튼입니다");
+    return;
+  }
+
+  const String action = server.arg("action");
+  if (action == "down") {
+    bleCombo.mousePress(btn);
+  } else if (action == "up") {
+    bleCombo.mouseRelease(btn);
+  } else {
+    bleCombo.mouseClick(btn);
+  }
+  sendJson(200, true, "마우스 동작 완료");
+}
+
+void handleWsMessage(uint8_t clientIdx, const char* msg, size_t len) {
+  if (len == 0) {
+    return;
+  }
+
+  if (msg[0] == 'p') {
+    wsServer.sendText(clientIdx, bleCombo.isConnected() ? "ok:1" : "ok:0");
+    return;
+  }
+
+  if (!bleCombo.isConnected()) {
+    if (msg[0] == 't' || msg[0] == 'b' || msg[0] == 'k' || msg[0] == 'c') {
+      wsServer.sendText(clientIdx, "ok:0");
+    }
+    return;
+  }
+
+  // Format: "t:<utf8_or_ascii>" (real-time key/text)
+  if (len >= 3 && msg[0] == 't' && msg[1] == ':') {
+    Serial.printf("[WS] Key text: %.*s\n", static_cast<int>(len - 2), msg + 2);
+    sendUtf8Text(msg + 2, len - 2, true);
+    return;
+  }
+
+  // Format: "b:<count>" (real-time backspace repeat)
+  if (len >= 3 && msg[0] == 'b' && msg[1] == ':') {
+    long count = strtol(msg + 2, nullptr, 10);
+    if (count < 1) {
+      count = 1;
+    } else if (count > 64) {
+      count = 64;
+    }
+    Serial.printf("[WS] Backspace x%ld\n", count);
+    for (long i = 0; i < count; ++i) {
+      bleCombo.write(KEY_BACKSPACE);
+    }
+    return;
+  }
+
+  // Format: "k:<key_name>" (real-time special key)
+  if (len >= 3 && msg[0] == 'k' && msg[1] == ':') {
+    Serial.printf("[WS] Special key: %s\n", msg + 2);
+    dispatchSpecialKey(String(msg + 2));
+    return;
+  }
+
+  // Format: "m:<dx>,<dy>"
+  if (len >= 4 && msg[0] == 'm' && msg[1] == ':') {
+    char* endPtr = nullptr;
+    const long dx = strtol(msg + 2, &endPtr, 10);
+    if (endPtr != nullptr && *endPtr == ',') {
+      const long dy = strtol(endPtr + 1, nullptr, 10);
+      if (dx != 0 || dy != 0) {
+        bleCombo.mouseMove(static_cast<int>(dx), static_cast<int>(dy), 0);
+      }
+    }
+    return;
+  }
+
+  // Format: "w:<wheel>"
+  if (len >= 3 && msg[0] == 'w' && msg[1] == ':') {
+    const long wheel = strtol(msg + 2, nullptr, 10);
+    if (wheel != 0) {
+      bleCombo.mouseMove(0, 0, static_cast<int>(wheel));
+    }
+    return;
+  }
+
+  // Format: "c:<btn>" (click), "d:<btn>" (down), "u:<btn>" (up)
+  if (len >= 3 && msg[1] == ':') {
+    const uint8_t btn = parseMouseButtonChar(msg[2]);
+    if (btn == 0) {
+      return;
+    }
+    if (msg[0] == 'c') {
+      Serial.printf("[WS] Mouse click: %c\n", msg[2]);
+      bleCombo.mouseClick(btn);
+    } else if (msg[0] == 'd') {
+      Serial.printf("[WS] Mouse down: %c\n", msg[2]);
+      bleCombo.mousePress(btn);
+    } else if (msg[0] == 'u') {
+      Serial.printf("[WS] Mouse up: %c\n", msg[2]);
+      bleCombo.mouseRelease(btn);
+    }
+  }
+}
+
 void handleNotFound() {
   server.sendHeader("Location", "http://192.168.4.1/", true);
   server.send(302, "text/plain", "");
 }
 
-void setupSoftApAndWebServer() {
+void setupSoftApAndServers() {
   WiFi.mode(WIFI_AP);
   WiFi.softAPConfig(kApIp, kApIp, kApSubnet);
   const bool apOk = WiFi.softAP(kApSsid, kApPassword);
@@ -239,9 +420,15 @@ void setupSoftApAndWebServer() {
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/text", HTTP_POST, handleText);
   server.on("/api/key", HTTP_POST, handleKey);
+  server.on("/api/mouse/move", HTTP_POST, handleMouseMove);
+  server.on("/api/mouse/click", HTTP_POST, handleMouseClick);
   server.onNotFound(handleNotFound);
   server.begin();
   Serial.println("HTTP server started on port 80.");
+
+  wsServer.onMessage(handleWsMessage);
+  wsServer.begin();
+  Serial.println("WebSocket server started on port 81.");
 }
 
 void processSerialInput() {
@@ -256,7 +443,7 @@ void processSerialInput() {
       continue;
     }
 
-    if (!bleKeyboard.isConnected()) {
+    if (!bleCombo.isConnected()) {
       if (!serialWarnedDisconnected) {
         Serial.println("[Serial] BLE not connected; input ignored.");
         serialWarnedDisconnected = true;
@@ -265,7 +452,7 @@ void processSerialInput() {
     }
 
     if (ch < 128) {
-      bleKeyboard.write(static_cast<uint8_t>(ch));
+      bleCombo.write(static_cast<uint8_t>(ch));
     }
   }
 }
@@ -276,21 +463,22 @@ void setup() {
   Serial.begin(115200);
   delay(200);
 
-  Serial.println("Starting ESP32 BLE Keyboard (NimBLE + SoftAP)...");
-  bleKeyboard.setDelay(12);
-  bleKeyboard.begin();
-  setupSoftApAndWebServer();
+  Serial.println("Starting ESP32-Combo BLE HID (NimBLE + SoftAP + WS)...");
+  bleCombo.setKeyDelayMs(10);
+  bleCombo.begin();
+  setupSoftApAndServers();
   Serial.printf("Free heap after init: %u bytes\n", ESP.getFreeHeap());
 }
 
 void loop() {
-  const bool isConnected = bleKeyboard.isConnected();
+  const bool isConnected = bleCombo.isConnected();
   if (isConnected != wasConnected) {
     wasConnected = isConnected;
     Serial.println(isConnected ? "BLE host connected." : "BLE host disconnected.");
   }
 
+  wsServer.loop();
   server.handleClient();
   processSerialInput();
-  delay(2);
+  delay(1);
 }
