@@ -477,6 +477,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     }
     .mouse-btns button {
       min-height: 145px;
+      touch-action: none;
     }
     .wheel-track {
       position: relative;
@@ -927,6 +928,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     let wsConnected = false;
     let bleConnected = false;
     let dragLocked = false;
+    let leftBtnHeld = false;
     let sensitivity = parseFloat(sensRange.value) || 1.5;
 
     function setInputMode(mode) {
@@ -1347,17 +1349,26 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     }
 
     function mouseBtnDown(btn, ev) {
-      if (ev) ev.preventDefault();
-      if (btn === 'left') leftMouseBtn.classList.add('pressed');
+      if (ev) {
+        ev.preventDefault();
+        if (ev.currentTarget && ev.currentTarget.setPointerCapture && ev.pointerId !== undefined) {
+          try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (_) {}
+        }
+      }
+      if (btn === 'left') {
+        if (leftBtnHeld) return;
+        leftBtnHeld = true;
+        updateDragUi();
+      }
       sendWsOrHttp('d:' + mouseBtnChar(btn), '/api/mouse/click', { btn, action: 'down' });
     }
 
     function mouseBtnUp(btn, ev) {
       if (ev) ev.preventDefault();
       if (btn === 'left') {
-        if (dragLocked) {
-          dragLocked = false;
-        }
+        if (!leftBtnHeld && !dragLocked) return;
+        leftBtnHeld = false;
+        dragLocked = false;
         updateDragUi();
       }
       sendWsOrHttp('u:' + mouseBtnChar(btn), '/api/mouse/click', { btn, action: 'up' });
@@ -1368,20 +1379,23 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     let tapHoldTimer = null;
 
     function updateDragUi() {
-      const activeDrag = dragLocked || tapDragging;
+      const activeDrag = dragLocked || tapDragging || leftBtnHeld;
       dragLockBtn.textContent = dragLocked ? '드래그 모드 ON' : '드래그 모드 OFF';
       dragLockBtn.classList.toggle('key-accent', dragLocked);
       dragLockBtn.classList.toggle('key-mod', !dragLocked);
       leftMouseBtn.classList.toggle('pressed', activeDrag);
       touchpad.classList.toggle('dragging', activeDrag);
-      if (tapDragging) {
+      if (leftBtnHeld) {
+        padHint.textContent = '좌클릭 누른 채 드래그 중 · 패드에서 이동';
+        padSub.textContent = '좌클릭에서 손을 떼면 드래그가 놓아집니다';
+      } else if (tapDragging) {
         padHint.textContent = '더블탭 드래그 중 (좌클릭 유지)';
         padSub.textContent = '손가락을 떼면 드래그가 해제됩니다';
       } else if (dragLocked) {
         padHint.textContent = '드래그 모드 ON · 손가락으로 이동';
         padSub.textContent = '상단 버튼 또는 좌클릭을 누르면 해제됩니다';
       } else {
-        padHint.textContent = '1손가락: 이동 · 탭: 좌클릭 · 더블탭 후 끌기: 드래그';
+        padHint.textContent = '1손가락: 이동 · 탭: 좌클릭 · 더블탭/좌클릭+끌기: 드래그';
         padSub.textContent = '2손가락 드래그: 스크롤 · 2손가락 탭: 우클릭';
       }
     }
@@ -1421,6 +1435,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     }
 
     let touchStartTime = 0;
+    let lastPadTouchEndAt = 0;
     let maxTouches = 0;
     let totalMove = 0;
     let lastX = 0, lastY = 0;
@@ -1446,49 +1461,51 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     touchpad.addEventListener('touchstart', (e) => {
       e.preventDefault();
       touchpad.classList.add('active');
-      if (e.touches.length === 1) {
+      const touches = e.targetTouches;
+      if (touches.length === 1) {
         const now = performance.now();
         touchStartTime = now;
         maxTouches = 1;
         totalMove = 0;
-        lastX = e.touches[0].clientX;
-        lastY = e.touches[0].clientY;
+        lastX = touches[0].clientX;
+        lastY = touches[0].clientY;
         accX = 0; accY = 0; accWheel = 0;
         if (tapHoldTimer) {
           clearTimeout(tapHoldTimer);
           tapHoldTimer = null;
         }
-        if (!dragLocked && (now - lastSingleTapAt) < 280) {
+        if (!dragLocked && !leftBtnHeld && (now - lastSingleTapAt) < 280) {
           tapHoldTimer = setTimeout(startTapDrag, 140);
         }
-      } else if (e.touches.length === 2) {
+      } else if (touches.length >= 2) {
         if (tapHoldTimer) {
           clearTimeout(tapHoldTimer);
           tapHoldTimer = null;
         }
         maxTouches = 2;
-        lastTwoY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        lastTwoY = (touches[0].clientY + touches[1].clientY) / 2;
       }
     }, { passive: false });
 
     touchpad.addEventListener('touchmove', (e) => {
       e.preventDefault();
-      if (e.touches.length === 1 && maxTouches === 1) {
-        const cx = e.touches[0].clientX;
-        const cy = e.touches[0].clientY;
+      const touches = e.targetTouches;
+      if (touches.length === 1 && maxTouches === 1) {
+        const cx = touches[0].clientX;
+        const cy = touches[0].clientY;
         const rawDx = cx - lastX;
         const rawDy = cy - lastY;
         lastX = cx;
         lastY = cy;
         totalMove += Math.hypot(rawDx, rawDy);
-        if (!dragLocked && !tapDragging && tapHoldTimer && totalMove >= 4) {
+        if (!dragLocked && !leftBtnHeld && !tapDragging && tapHoldTimer && totalMove >= 4) {
           startTapDrag();
         }
         accX += rawDx * sensitivity;
         accY += rawDy * sensitivity;
         flushMouse(false);
-      } else if (e.touches.length === 2) {
-        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      } else if (touches.length >= 2) {
+        const midY = (touches[0].clientY + touches[1].clientY) / 2;
         const dy = midY - lastTwoY;
         lastTwoY = midY;
         totalMove += Math.abs(dy);
@@ -1499,8 +1516,14 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 
     touchpad.addEventListener('touchend', (e) => {
       e.preventDefault();
+      lastPadTouchEndAt = performance.now();
       flushMouse(true);
-      if (e.touches.length === 0) {
+      const touches = e.targetTouches;
+      if (touches.length === 1) {
+        lastX = touches[0].clientX;
+        lastY = touches[0].clientY;
+      }
+      if (touches.length === 0) {
         touchpad.classList.remove('active');
         if (tapDragging) {
           endTapDrag();
@@ -1511,17 +1534,19 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
           clearTimeout(tapHoldTimer);
           tapHoldTimer = null;
         }
-        const dt = performance.now() - touchStartTime;
-        if (dt < 230 && totalMove < 10) {
-          if (maxTouches >= 2) {
-            lastSingleTapAt = 0;
-            mouseClick('right');
+        if (!leftBtnHeld) {
+          const dt = performance.now() - touchStartTime;
+          if (dt < 230 && totalMove < 10) {
+            if (maxTouches >= 2) {
+              lastSingleTapAt = 0;
+              mouseClick('right');
+            } else {
+              lastSingleTapAt = performance.now();
+              mouseClick('left');
+            }
           } else {
-            lastSingleTapAt = performance.now();
-            mouseClick('left');
+            lastSingleTapAt = 0;
           }
-        } else {
-          lastSingleTapAt = 0;
         }
         maxTouches = 0;
       }
@@ -1592,7 +1617,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       e.preventDefault();
       stopWheelFling();
       wheelTrack.classList.add('active');
-      const t = e.touches[0];
+      const t = e.targetTouches[0];
+      if (!t) return;
       const now = performance.now();
       wheelStartTime = now;
       wheelLastMoveAt = now;
@@ -1604,7 +1630,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 
     wheelTrack.addEventListener('touchmove', (e) => {
       e.preventDefault();
-      const t = e.touches[0];
+      const t = e.targetTouches[0];
+      if (!t) return;
       const now = performance.now();
       const dy = t.clientY - wheelLastY;
       const dt = Math.max(1, now - wheelLastMoveAt);
@@ -1619,7 +1646,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       e.preventDefault();
       const now = performance.now();
       wheelLastTouchEndAt = now;
-      if (e.touches.length === 0) {
+      if (e.targetTouches.length === 0) {
         wheelTrack.classList.remove('active');
         if (wheelTotalMove < 8 && (now - wheelStartTime) < 240) {
           mouseClick('middle');
@@ -1680,6 +1707,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     let deskDown = false;
     let deskMoved = 0;
     touchpad.addEventListener('mousedown', (e) => {
+      if (performance.now() - lastPadTouchEndAt < 600) return;
       deskDown = true;
       deskMoved = 0;
       lastX = e.clientX;
@@ -1716,9 +1744,10 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       bleConnected = connected;
       bleBadge.classList.toggle('connected', connected);
       bleStatusText.textContent = connected ? (isBoot ? 'USB (BIOS)' : 'USB 연결') : '대기 중';
-      if (!connected && (dragLocked || tapDragging)) {
+      if (!connected && (dragLocked || tapDragging || leftBtnHeld)) {
         dragLocked = false;
         tapDragging = false;
+        leftBtnHeld = false;
         updateDragUi();
       }
       if (!connected) {
