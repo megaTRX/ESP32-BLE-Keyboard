@@ -3,7 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#f97316" />
   <title>ESP32-S3 BLE Combo HID</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <style>
     :root {
       --bg: #121316;
@@ -690,7 +694,10 @@
 
     <div id="blePromptBanner" class="ble-connect-banner hidden">
       <span><strong>ESP32-S3-Bridge</strong>에 BLE로 연결한 뒤 바로 조작하세요.</span>
-      <button type="button" class="key-mod" onclick="toggleBleConnection(true)">전체 기기 검색</button>
+      <div style="display:flex; gap:6px; flex-shrink:0;">
+        <button type="button" id="installPwaBtn" class="key-accent hidden" onclick="installPwaApp()">오프라인 설치</button>
+        <button type="button" class="key-mod" onclick="toggleBleConnection(true)">전체 기기 검색</button>
+      </div>
     </div>
 
     <div class="view-switch">
@@ -1848,6 +1855,34 @@
     switchView(initialView);
     setInputMode('realtime');
     updateHeaderUi();
+
+    // Offline PWA support for Android/PC Chrome (ignored gracefully on iPad Bluefy)
+    let deferredInstallPrompt = null;
+    const installPwaBtn = document.getElementById('installPwaBtn');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (installPwaBtn) installPwaBtn.classList.remove('hidden');
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      if (installPwaBtn) installPwaBtn.classList.add('hidden');
+      showToast('오프라인 앱으로 설치되었습니다');
+    });
+    async function installPwaApp() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      try { await deferredInstallPrompt.userChoice; } catch (_) {}
+      deferredInstallPrompt = null;
+      if (installPwaBtn) installPwaBtn.classList.add('hidden');
+    }
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        try {
+          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+        } catch (_) {}
+      });
+    }
   </script>
 </body>
 </html>
