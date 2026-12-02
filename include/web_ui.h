@@ -72,12 +72,102 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     body {
       padding: 10px 12px 28px;
     }
+    body.pad-locked {
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      padding: 8px 10px 10px;
+    }
     .container {
       max-width: 540px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
+      gap: 10px;
+    }
+    body.pad-locked .container {
+      height: 100%;
+      gap: 8px;
+    }
+    .view-pane {
+      display: flex;
+      flex-direction: column;
       gap: 12px;
+    }
+    body.pad-locked #padView {
+      flex: 1;
+      min-height: 0;
+      gap: 0;
+    }
+    .view-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 5px;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      flex-shrink: 0;
+    }
+    .view-tab {
+      min-height: 38px;
+      margin-bottom: 1px;
+      font-size: 0.88rem;
+      padding: 6px 8px;
+    }
+    .pad-card {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 11px;
+    }
+    .pad-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .quick-keys {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .quick-keys button {
+      min-height: 36px;
+      padding: 5px 4px;
+      font-size: 0.76rem;
+      margin-bottom: 2px;
+    }
+    .quick-input-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .quick-input-bar input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      height: 38px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: inherit;
+      outline: none;
+    }
+    .quick-input-bar input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+    .quick-input-bar button {
+      min-height: 36px;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      margin-bottom: 2px;
+      flex-shrink: 0;
     }
     .card {
       background: var(--chassis);
@@ -204,10 +294,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     }
     .touchpad {
       width: 100%;
-      aspect-ratio: 16 / 10;
-      height: auto;
-      min-height: 200px;
-      max-height: 320px;
+      flex: 1;
+      min-height: 120px;
       border-radius: 12px;
       border: 1px solid var(--border);
       background-color: var(--input-bg);
@@ -223,7 +311,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       user-select: none;
       -webkit-user-select: none;
       touch-action: none;
-      margin-bottom: 10px;
+      margin-bottom: 0;
       transition: border-color 0.12s ease;
     }
     .touchpad.active {
@@ -249,9 +337,10 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       display: flex;
       align-items: center;
       gap: 10px;
-      margin-bottom: 10px;
+      margin-bottom: 0;
       font-size: 0.82rem;
       color: var(--muted);
+      flex-shrink: 0;
     }
     .sens-row input[type="range"] {
       flex: 1;
@@ -340,40 +429,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       font-size: 0.84rem;
       color: var(--muted);
     }
-    .ime-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .ime-sync-btn {
-      min-height: 32px;
-      padding: 4px 9px;
-      font-size: 0.72rem;
-      font-weight: 600;
-      border-radius: 8px;
-      margin-bottom: 2px;
-    }
-    .preview {
-      font-size: 0.86rem;
-      background: var(--input-bg);
-      border: 1px solid var(--border);
-      border-left: 3px solid var(--accent);
-      border-radius: 8px;
-      padding: 8px 10px;
-      margin-bottom: 12px;
-      word-break: break-all;
-      display: none;
-    }
-    .preview-main {
-      color: var(--text);
-      font-weight: 600;
-    }
-    .preview-sub {
-      font-family: var(--mono);
-      font-size: 0.74rem;
-      color: var(--muted);
-      margin-top: 4px;
-    }
     .row {
       display: flex;
       gap: 8px;
@@ -429,19 +484,15 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       min-width: 80px;
     }
     .ime-btn {
+      flex-direction: row;
+      gap: 5px;
       min-height: 32px;
       padding: 4px 12px;
       font-family: var(--mono);
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       font-weight: 700;
       border-radius: 8px;
       margin-bottom: 2px;
-    }
-    .ime-btn.en {
-      background: var(--key-mod-bg);
-      border-color: var(--key-mod-border);
-      color: var(--text);
-      box-shadow: inset 0 1px 0 var(--key-hi), 0 2px 0 var(--key-skirt);
     }
     .mono {
       font-family: var(--mono);
@@ -474,15 +525,16 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       grid-template-columns: 1.45fr 1.6fr 1.45fr;
       gap: 8px;
       align-items: stretch;
+      flex-shrink: 0;
     }
     .mouse-btns button {
-      min-height: 145px;
+      min-height: clamp(110px, 18vh, 145px);
       touch-action: none;
     }
     .wheel-track {
       position: relative;
-      min-height: 145px;
-      height: 145px;
+      min-height: clamp(110px, 18vh, 145px);
+      height: clamp(110px, 18vh, 145px);
       border-radius: 10px;
       border: 1px solid var(--key-border);
       background-color: var(--input-bg);
@@ -598,121 +650,137 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       </div>
     </div>
 
-    <div class="mode-switch">
-      <button type="button" id="rtModeBtn" class="mode-tab key-accent" onclick="setInputMode('realtime')">실시간 입력 모드</button>
-      <button type="button" id="batchModeBtn" class="mode-tab key-mod" onclick="setInputMode('batch')">문장 전송 모드</button>
+    <div class="view-switch">
+      <button type="button" id="viewTabPad" class="view-tab key-accent" onclick="switchView('touchpad')">터치패드</button>
+      <button type="button" id="viewTabKbd" class="view-tab key-mod" onclick="switchView('keyboard')">키보드</button>
     </div>
 
-    <div class="card">
-      <div class="section-head">
-        <p class="section-label" id="inputCardLabel">Realtime Keyboard</p>
-        <span id="rtFeed" class="rt-feed">즉시 전송 대기</span>
-      </div>
-      <textarea id="textInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="여기에 입력하면 한 낱자씩 즉시 전송됩니다..."></textarea>
-      <div class="switch-list">
-        <label class="switch-row hidden" id="enterOptRow">
-          <span>전송 후 Enter 포함</span>
-          <input type="checkbox" role="switch" class="switch" id="enterOpt" />
-        </label>
-      </div>
-      <div class="ime-bar">
-        <span id="imeDesc">영문만 입력 (대상 한/영 전환)</span>
-        <div class="ime-actions">
-          <button type="button" class="ime-sync-btn key-mod" onclick="syncImeOnly()">표시 맞춤</button>
-          <button type="button" id="imeToggleBtn" class="ime-btn en" onclick="sendKey('ralt')">영문 모드</button>
+    <div id="padView" class="view-pane">
+      <div class="card pad-card">
+        <div class="section-head" style="margin-bottom: 0;">
+          <p class="section-label">Touchpad Mouse</p>
+          <div class="pad-head-actions">
+            <button type="button" id="quickInputToggleBtn" class="ime-btn key-mod" onclick="toggleQuickInput()">간편 입력</button>
+            <button type="button" id="dragLockBtn" class="ime-btn key-mod" onclick="toggleDragLock()">드래그 OFF</button>
+          </div>
+        </div>
+        <div class="quick-keys">
+          <button class="key-mod" onclick="sendKey('esc')"><span class="mono">ESC</span></button>
+          <button class="key-mod" onclick="sendKey('backspace')"><span class="mono">BKSP</span></button>
+          <button class="key-mod" onclick="sendKey('tab')"><span class="mono">TAB</span></button>
+          <button class="key-accent" onclick="sendKey('enter')"><span class="mono">ENTER</span></button>
+        </div>
+        <div id="quickInputBar" class="quick-input-bar hidden">
+          <input type="text" id="quickTextInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="영문/한글 입력 후 전송 / Enter..." />
+          <button type="button" class="key-mod mono" onclick="sendKey('ralt')">한/영</button>
+          <button type="button" class="key-accent" onclick="sendQuickText(false)">전송</button>
+        </div>
+        <div id="touchpad" class="touchpad">
+          <span id="padHint" class="pad-hint">1손가락: 이동 · 탭: 좌클릭 · 더블탭/좌클릭+끌기: 드래그</span>
+          <span id="padSub" class="pad-sub">2손가락 드래그: 스크롤 · 2손가락 탭: 우클릭</span>
+        </div>
+        <div class="sens-row">
+          <span>감도</span>
+          <input type="range" id="sensRange" min="0.5" max="10.0" step="0.1" value="1.5" />
+          <span id="sensVal" class="sens-val">1.5x</span>
+        </div>
+        <div class="mouse-btns">
+          <button id="leftMouseBtn" class="key-mod" onpointerdown="mouseBtnDown('left', event)" onpointerup="mouseBtnUp('left', event)" onpointercancel="mouseBtnUp('left', event)">좌클릭 <span class="key-sub">L-BTN</span></button>
+          <div id="wheelTrack" class="wheel-track" role="slider" aria-label="세로 휠 스크롤 및 미들 클릭">
+            <span class="wheel-arrow">▲</span>
+            <span class="wheel-badge">WHEEL<br />MID</span>
+            <span class="wheel-arrow">▼</span>
+          </div>
+          <button class="key-mod" onclick="mouseClick('right')">우클릭 <span class="key-sub">R-BTN</span></button>
         </div>
       </div>
-      <div id="previewBox" class="preview">
-        <div id="previewMain" class="preview-main"></div>
-        <div id="previewSub" class="preview-sub"></div>
-      </div>
-      <div class="row">
-        <button id="sendBatchBtn" class="key-accent btn-primary hidden" onclick="sendText()">전송 <span class="key-sub">SEND</span></button>
-        <button class="key-mod btn-secondary" style="flex: 1;" id="clearBtn" onclick="clearText()">입력창 비우기 <span class="key-sub">CLR</span></button>
-      </div>
     </div>
 
-    <div class="card">
-      <div class="section-head">
-        <p class="section-label">Touchpad Mouse</p>
-        <button type="button" id="dragLockBtn" class="ime-btn key-mod" onclick="toggleDragLock()">드래그 모드 OFF</button>
+    <div id="kbdView" class="view-pane hidden">
+      <div class="mode-switch">
+        <button type="button" id="rtModeBtn" class="mode-tab key-accent" onclick="setInputMode('realtime')">실시간 입력 모드</button>
+        <button type="button" id="batchModeBtn" class="mode-tab key-mod" onclick="setInputMode('batch')">문장 전송 모드</button>
       </div>
-      <div id="touchpad" class="touchpad">
-        <span id="padHint" class="pad-hint">1손가락: 이동 · 탭: 좌클릭 · 더블탭 후 끌기: 드래그</span>
-        <span id="padSub" class="pad-sub">2손가락 드래그: 스크롤 · 2손가락 탭: 우클릭</span>
-      </div>
-      <div class="sens-row">
-        <span>감도</span>
-        <input type="range" id="sensRange" min="0.5" max="10.0" step="0.1" value="1.5" />
-        <span id="sensVal" class="sens-val">1.5x</span>
-      </div>
-      <div class="mouse-btns">
-        <button id="leftMouseBtn" class="key-mod" onpointerdown="mouseBtnDown('left', event)" onpointerup="mouseBtnUp('left', event)" onpointercancel="mouseBtnUp('left', event)">좌클릭 <span class="key-sub">L-BTN</span></button>
-        <div id="wheelTrack" class="wheel-track" role="slider" aria-label="세로 휠 스크롤 및 미들 클릭">
-          <span class="wheel-arrow">▲</span>
-          <span class="wheel-badge">WHEEL<br />MID</span>
-          <span class="wheel-arrow">▼</span>
+
+      <div class="card">
+        <div class="section-head">
+          <p class="section-label" id="inputCardLabel">Realtime Keyboard</p>
+          <span id="rtFeed" class="rt-feed">즉시 전송 대기</span>
         </div>
-        <button class="key-mod" onclick="mouseClick('right')">우클릭 <span class="key-sub">R-BTN</span></button>
+        <textarea id="textInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="여기에 입력하면 한 낱자씩 즉시 전송됩니다..."></textarea>
+        <div class="switch-list">
+          <label class="switch-row hidden" id="enterOptRow">
+            <span>전송 후 Enter 포함</span>
+            <input type="checkbox" role="switch" class="switch" id="enterOpt" />
+          </label>
+        </div>
+        <div class="ime-bar">
+          <span>PC 한/영 전환 (한글 → 두벌식 자동 변환)</span>
+          <button type="button" class="ime-btn key-mod" onclick="sendKey('ralt')">한/영 <span class="key-sub">R-ALT</span></button>
+        </div>
+        <div class="row">
+          <button id="sendBatchBtn" class="key-accent btn-primary hidden" onclick="sendText()">전송 <span class="key-sub">SEND</span></button>
+          <button class="key-mod btn-secondary" style="flex: 1;" id="clearBtn" onclick="clearText()">입력창 비우기 <span class="key-sub">CLR</span></button>
+        </div>
       </div>
-    </div>
 
-    <div class="card">
-      <p class="section-label">System &amp; Editing Keys</p>
-      <div class="grid-3">
-        <button class="key-accent" onclick="sendKey('enter')"><span class="mono">ENTER</span><span class="key-sub">줄바꿈</span></button>
-        <button class="key-mod" onclick="sendKey('backspace')"><span class="mono">BKSP</span><span class="key-sub">지우기</span></button>
-        <button onclick="sendKey('space')"><span class="mono">SPACE</span><span class="key-sub">공백</span></button>
-        <button class="key-mod" onclick="sendKey('tab')"><span class="mono">TAB</span><span class="key-sub">이동</span></button>
-        <button class="key-mod" onclick="sendKey('esc')"><span class="mono">ESC</span><span class="key-sub">취소</span></button>
-        <button class="key-mod" onclick="sendKey('ralt')">한/영<span class="key-sub">R-ALT</span></button>
+      <div class="card">
+        <p class="section-label">System &amp; Editing Keys</p>
+        <div class="grid-3">
+          <button class="key-accent" onclick="sendKey('enter')"><span class="mono">ENTER</span><span class="key-sub">줄바꿈</span></button>
+          <button class="key-mod" onclick="sendKey('backspace')"><span class="mono">BKSP</span><span class="key-sub">지우기</span></button>
+          <button onclick="sendKey('space')"><span class="mono">SPACE</span><span class="key-sub">공백</span></button>
+          <button class="key-mod" onclick="sendKey('tab')"><span class="mono">TAB</span><span class="key-sub">이동</span></button>
+          <button class="key-mod" onclick="sendKey('esc')"><span class="mono">ESC</span><span class="key-sub">취소</span></button>
+          <button class="key-mod" onclick="sendKey('ralt')">한/영<span class="key-sub">R-ALT</span></button>
+        </div>
       </div>
-    </div>
 
-    <div class="card">
-      <p class="section-label">Navigation Keys</p>
-      <div class="grid-4" style="margin-bottom: 10px;">
-        <button class="key-mod" onclick="sendKey('delete')"><span class="mono">DEL</span></button>
-        <button class="key-mod" onclick="sendKey('home')"><span class="mono">HOME</span></button>
-        <button class="key-mod" onclick="sendKey('end')"><span class="mono">END</span></button>
-        <button class="key-mod" onclick="sendKey('page_up')"><span class="mono">PGUP</span></button>
+      <div class="card">
+        <p class="section-label">Navigation Keys</p>
+        <div class="grid-4" style="margin-bottom: 10px;">
+          <button class="key-mod" onclick="sendKey('delete')"><span class="mono">DEL</span></button>
+          <button class="key-mod" onclick="sendKey('home')"><span class="mono">HOME</span></button>
+          <button class="key-mod" onclick="sendKey('end')"><span class="mono">END</span></button>
+          <button class="key-mod" onclick="sendKey('page_up')"><span class="mono">PGUP</span></button>
+        </div>
+        <div class="grid-4" style="margin-bottom: 12px;">
+          <button class="key-mod" onclick="sendKey('page_down')"><span class="mono">PGDN</span></button>
+          <button class="key-mod" onclick="sendKey('ctrl_a')"><span class="mono">^A</span><span class="key-sub">전체</span></button>
+          <button class="key-mod" onclick="sendKey('ctrl_z')"><span class="mono">^Z</span><span class="key-sub">실행취소</span></button>
+          <button class="key-mod" onclick="sendKey('ctrl_x')"><span class="mono">^X</span><span class="key-sub">잘라내기</span></button>
+        </div>
+        <div class="grid-2" style="margin-bottom: 12px;">
+          <button class="key-mod" onclick="sendKey('ctrl_c')">복사 <span class="key-sub">CTRL + C</span></button>
+          <button class="key-mod" onclick="sendKey('ctrl_v')">붙여넣기 <span class="key-sub">CTRL + V</span></button>
+        </div>
+        <div class="dpad">
+          <div class="dpad-spacer"></div>
+          <button onclick="sendKey('up')">↑</button>
+          <div class="dpad-spacer"></div>
+          <button onclick="sendKey('left')">←</button>
+          <button onclick="sendKey('down')">↓</button>
+          <button onclick="sendKey('right')">→</button>
+        </div>
       </div>
-      <div class="grid-4" style="margin-bottom: 12px;">
-        <button class="key-mod" onclick="sendKey('page_down')"><span class="mono">PGDN</span></button>
-        <button class="key-mod" onclick="sendKey('ctrl_a')"><span class="mono">^A</span><span class="key-sub">전체</span></button>
-        <button class="key-mod" onclick="sendKey('ctrl_z')"><span class="mono">^Z</span><span class="key-sub">실행취소</span></button>
-        <button class="key-mod" onclick="sendKey('ctrl_x')"><span class="mono">^X</span><span class="key-sub">잘라내기</span></button>
-      </div>
-      <div class="grid-2" style="margin-bottom: 12px;">
-        <button class="key-mod" onclick="sendKey('ctrl_c')">복사 <span class="key-sub">CTRL + C</span></button>
-        <button class="key-mod" onclick="sendKey('ctrl_v')">붙여넣기 <span class="key-sub">CTRL + V</span></button>
-      </div>
-      <div class="dpad">
-        <div class="dpad-spacer"></div>
-        <button onclick="sendKey('up')">↑</button>
-        <div class="dpad-spacer"></div>
-        <button onclick="sendKey('left')">←</button>
-        <button onclick="sendKey('down')">↓</button>
-        <button onclick="sendKey('right')">→</button>
-      </div>
-    </div>
 
-    <div class="card">
-      <p class="section-label">BIOS &amp; Function Keys</p>
-      <div class="grid-4" style="margin-bottom: 10px;">
-        <button class="key-mod" onclick="sendKey('f1')"><span class="mono">F1</span></button>
-        <button class="key-mod" onclick="sendKey('f2')"><span class="mono">F2</span><span class="key-sub">BIOS</span></button>
-        <button class="key-mod" onclick="sendKey('f8')"><span class="mono">F8</span><span class="key-sub">BOOT</span></button>
-        <button class="key-mod" onclick="sendKey('f10')"><span class="mono">F10</span><span class="key-sub">SAVE</span></button>
-      </div>
-      <div class="grid-4" style="margin-bottom: 10px;">
-        <button class="key-mod" onclick="sendKey('f11')"><span class="mono">F11</span></button>
-        <button class="key-mod" onclick="sendKey('f12')"><span class="mono">F12</span><span class="key-sub">BOOT</span></button>
-        <button class="key-mod" onclick="sendKey('alt_tab')"><span class="mono">ALT+TAB</span></button>
-        <button class="key-mod" onclick="sendKey('ctrl_alt_del')"><span class="mono">C+A+DEL</span></button>
-      </div>
-      <div class="row">
-        <button class="key-mod" style="flex: 1;" onclick="enterBootloaderMode()">업로드 모드 전환 <span class="key-sub">ROM BOOTLOADER (COM3)</span></button>
+      <div class="card">
+        <p class="section-label">BIOS &amp; Function Keys</p>
+        <div class="grid-4" style="margin-bottom: 10px;">
+          <button class="key-mod" onclick="sendKey('f1')"><span class="mono">F1</span></button>
+          <button class="key-mod" onclick="sendKey('f2')"><span class="mono">F2</span><span class="key-sub">BIOS</span></button>
+          <button class="key-mod" onclick="sendKey('f8')"><span class="mono">F8</span><span class="key-sub">BOOT</span></button>
+          <button class="key-mod" onclick="sendKey('f10')"><span class="mono">F10</span><span class="key-sub">SAVE</span></button>
+        </div>
+        <div class="grid-4" style="margin-bottom: 10px;">
+          <button class="key-mod" onclick="sendKey('f11')"><span class="mono">F11</span></button>
+          <button class="key-mod" onclick="sendKey('f12')"><span class="mono">F12</span><span class="key-sub">BOOT</span></button>
+          <button class="key-mod" onclick="sendKey('alt_tab')"><span class="mono">ALT+TAB</span></button>
+          <button class="key-mod" onclick="sendKey('ctrl_alt_del')"><span class="mono">C+A+DEL</span></button>
+        </div>
+        <div class="row">
+          <button class="key-mod" style="flex: 1;" onclick="enterBootloaderMode()">업로드 모드 전환 <span class="key-sub">ROM BOOTLOADER (COM3)</span></button>
+        </div>
       </div>
     </div>
   </div>
@@ -758,19 +826,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       return out;
     }
 
-    function filterByImeMode(input, mode) {
-      if (mode === 'ko') {
-        return input.replace(/[A-Za-z]/g, '');
-      }
-      return input.replace(/[^\x00-\x7F]/g, '');
-    }
-
-    function toRealtimeKeySeq(input, mode) {
-      const filtered = filterByImeMode(input, mode);
-      if (mode === 'ko') {
-        return hangulToDubeolsik(filtered).replace(/[^\x00-\x7F]/g, '');
-      }
-      return filtered;
+    function toRealtimeKeySeq(input) {
+      return hangulToDubeolsik(input).replace(/[^\x00-\x7F]/g, '');
     }
 
     function computeKeyDiff(prevSeq, nextSeq) {
@@ -785,124 +842,15 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       };
     }
 
-    const CHO_COMPAT = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
-    const JUNG_COMPAT = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
-    const KEY_TO_CHO = {
-      'r':0,'R':1,'s':2,'e':3,'E':4,'f':5,'a':6,'q':7,'Q':8,'t':9,
-      'T':10,'d':11,'w':12,'W':13,'c':14,'z':15,'x':16,'v':17,'g':18
-    };
-    const KEY_TO_JUNG = {
-      'k':0,'o':1,'i':2,'O':3,'j':4,'p':5,'u':6,'P':7,'h':8,
-      'y':12,'n':13,'b':17,'m':18,'l':20
-    };
-    const KEY_TO_JONG = {
-      'r':1,'R':2,'s':4,'e':7,'f':8,'a':16,'q':17,'t':19,'T':20,
-      'd':21,'w':22,'c':23,'z':24,'x':25,'v':26,'g':27
-    };
-    const COMBINE_JUNG = {
-      '8,0':9, '8,1':10, '8,20':11,
-      '13,4':14, '13,5':15, '13,20':16,
-      '18,20':19
-    };
-    const COMBINE_JONG = {
-      '1,t':3, '4,w':5, '4,g':6,
-      '8,r':9, '8,a':10, '8,q':11, '8,t':12, '8,x':13, '8,v':14, '8,g':15,
-      '17,t':18
-    };
-    const SPLIT_JONG = {
-      1:[0,0], 2:[0,1], 3:[1,9], 4:[0,2], 5:[4,12], 6:[4,18], 7:[0,3], 8:[0,5],
-      9:[8,0], 10:[8,6], 11:[8,7], 12:[8,9], 13:[8,16], 14:[8,17], 15:[8,18],
-      16:[0,6], 17:[0,7], 18:[17,9], 19:[0,9], 20:[0,10], 21:[0,11], 22:[0,12],
-      23:[0,14], 24:[0,15], 25:[0,16], 26:[0,17], 27:[0,18]
-    };
-
-    function dubeolsikToHangul(keys) {
-      let out = '';
-      let cho = -1, jung = -1, jong = 0;
-
-      function flush() {
-        if (cho >= 0 && jung >= 0) {
-          out += String.fromCharCode(0xAC00 + (cho * 21 + jung) * 28 + jong);
-        } else if (cho >= 0) {
-          out += CHO_COMPAT[cho];
-        } else if (jung >= 0) {
-          out += JUNG_COMPAT[jung];
-        }
-        cho = -1; jung = -1; jong = 0;
-      }
-
-      for (const rawCh of keys) {
-        const ch = (rawCh >= 'A' && rawCh <= 'Z' && !'REQTWOP'.includes(rawCh))
-          ? rawCh.toLowerCase() : rawCh;
-        const isCho = Object.prototype.hasOwnProperty.call(KEY_TO_CHO, ch);
-        const isJung = Object.prototype.hasOwnProperty.call(KEY_TO_JUNG, ch);
-
-        if (!isCho && !isJung) {
-          flush();
-          out += rawCh;
-          continue;
-        }
-
-        if (isCho) {
-          const cIdx = KEY_TO_CHO[ch];
-          if (cho >= 0 && jung >= 0) {
-            if (jong === 0) {
-              if (Object.prototype.hasOwnProperty.call(KEY_TO_JONG, ch)) {
-                jong = KEY_TO_JONG[ch];
-                continue;
-              }
-            } else {
-              const comboKey = jong + ',' + ch;
-              if (Object.prototype.hasOwnProperty.call(COMBINE_JONG, comboKey)) {
-                jong = COMBINE_JONG[comboKey];
-                continue;
-              }
-            }
-          }
-          flush();
-          cho = cIdx;
-        } else {
-          const jIdx = KEY_TO_JUNG[ch];
-          if (cho >= 0 && jung < 0) {
-            jung = jIdx;
-          } else if (cho >= 0 && jung >= 0 && jong === 0) {
-            const comboKey = jung + ',' + jIdx;
-            if (Object.prototype.hasOwnProperty.call(COMBINE_JUNG, comboKey)) {
-              jung = COMBINE_JUNG[comboKey];
-            } else {
-              flush();
-              jung = jIdx;
-            }
-          } else if (cho >= 0 && jung >= 0 && jong > 0) {
-            const [remJong, nextCho] = SPLIT_JONG[jong];
-            jong = remJong;
-            flush();
-            cho = nextCho;
-            jung = jIdx;
-          } else {
-            flush();
-            jung = jIdx;
-          }
-        }
-      }
-      flush();
-      return out;
-    }
-
     const textInput = document.getElementById('textInput');
     const enterOpt = document.getElementById('enterOpt');
     const enterOptRow = document.getElementById('enterOptRow');
-    const imeDesc = document.getElementById('imeDesc');
-    const imeToggleBtn = document.getElementById('imeToggleBtn');
     const rtModeBtn = document.getElementById('rtModeBtn');
     const batchModeBtn = document.getElementById('batchModeBtn');
     const inputCardLabel = document.getElementById('inputCardLabel');
     const rtFeed = document.getElementById('rtFeed');
     const sendBatchBtn = document.getElementById('sendBatchBtn');
     const clearBtn = document.getElementById('clearBtn');
-    const previewBox = document.getElementById('previewBox');
-    const previewMain = document.getElementById('previewMain');
-    const previewSub = document.getElementById('previewSub');
     const bleBadge = document.getElementById('bleBadge');
     const bleStatusText = document.getElementById('bleStatusText');
     const wsPill = document.getElementById('wsPill');
@@ -914,22 +862,67 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     const dragLockBtn = document.getElementById('dragLockBtn');
     const leftMouseBtn = document.getElementById('leftMouseBtn');
     const wheelTrack = document.getElementById('wheelTrack');
+    const viewTabPad = document.getElementById('viewTabPad');
+    const viewTabKbd = document.getElementById('viewTabKbd');
+    const padView = document.getElementById('padView');
+    const kbdView = document.getElementById('kbdView');
+    const quickInputToggleBtn = document.getElementById('quickInputToggleBtn');
+    const quickInputBar = document.getElementById('quickInputBar');
+    const quickTextInput = document.getElementById('quickTextInput');
     const toastEl = document.getElementById('toast');
 
     let toastTimer = null;
-    let hostImeMode = 'en';
+    let activeView = 'touchpad';
+    let quickInputOpen = false;
     let inputMode = 'realtime';
     let prevKeySeq = '';
     let isComposing = false;
     let lastEmptyBkspAt = 0;
     let lastEnterAt = 0;
-    let lastFilterWarnAt = 0;
     let ws = null;
     let wsConnected = false;
     let bleConnected = false;
     let dragLocked = false;
     let leftBtnHeld = false;
-    let sensitivity = parseFloat(sensRange.value) || 1.5;
+    let sensitivity = 1.5;
+    try {
+      const savedSens = parseFloat(localStorage.getItem('esp32_s3_sens'));
+      if (!Number.isNaN(savedSens) && savedSens >= 0.5 && savedSens <= 10.0) {
+        sensitivity = savedSens;
+      }
+    } catch (_) {}
+    sensRange.value = sensitivity.toFixed(1);
+    sensVal.textContent = sensitivity.toFixed(1) + 'x';
+
+    function switchView(view) {
+      activeView = view === 'keyboard' ? 'keyboard' : 'touchpad';
+      const isPad = activeView === 'touchpad';
+      try { localStorage.setItem('esp32_s3_view', activeView); } catch (_) {}
+      viewTabPad.classList.toggle('key-accent', isPad);
+      viewTabPad.classList.toggle('key-mod', !isPad);
+      viewTabKbd.classList.toggle('key-accent', !isPad);
+      viewTabKbd.classList.toggle('key-mod', isPad);
+      padView.classList.toggle('hidden', !isPad);
+      kbdView.classList.toggle('hidden', isPad);
+      document.body.classList.toggle('pad-locked', isPad);
+      if (isPad) {
+        window.scrollTo(0, 0);
+      } else {
+        stopWheelFling();
+      }
+    }
+
+    function toggleQuickInput() {
+      quickInputOpen = !quickInputOpen;
+      quickInputBar.classList.toggle('hidden', !quickInputOpen);
+      quickInputToggleBtn.classList.toggle('key-accent', quickInputOpen);
+      quickInputToggleBtn.classList.toggle('key-mod', !quickInputOpen);
+      if (quickInputOpen) {
+        quickTextInput.focus();
+      } else {
+        quickTextInput.blur();
+      }
+    }
 
     function setInputMode(mode) {
       inputMode = mode === 'batch' ? 'batch' : 'realtime';
@@ -945,52 +938,14 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       enterOptRow.classList.toggle('hidden', isRt);
       sendBatchBtn.classList.toggle('hidden', isRt);
       clearBtn.style.flex = isRt ? '1' : '';
-      updateImeButton();
+      textInput.placeholder = isRt
+        ? '영문/한글 입력 시 한 낱자씩 즉시 전송됩니다...'
+        : '전송할 영문/한글 문장을 입력하세요...';
 
-      prevKeySeq = toRealtimeKeySeq(textInput.value, hostImeMode);
+      prevKeySeq = toRealtimeKeySeq(textInput.value);
       if (isRt) {
         rtFeed.textContent = '즉시 전송 대기';
       }
-      updatePreview();
-    }
-
-    function updateImeButton() {
-      const isKo = hostImeMode === 'ko';
-      imeToggleBtn.textContent = isKo ? '한글 모드' : '영문 모드';
-      imeToggleBtn.classList.toggle('key-accent', isKo);
-      imeToggleBtn.classList.toggle('en', !isKo);
-      imeDesc.textContent = isKo
-        ? '한글만 입력 (클릭 시 한/영 전환)'
-        : '영문만 입력 (클릭 시 한/영 전환)';
-      const isRt = inputMode === 'realtime';
-      if (isKo) {
-        textInput.placeholder = isRt
-          ? '한글 모드: 한글을 입력하면 낱자씩 즉시 전송됩니다...'
-          : '한글 모드: 전송할 한글 문장을 입력하세요...';
-      } else {
-        textInput.placeholder = isRt
-          ? '영문 모드: 영어를 입력하면 한 글자씩 즉시 전송됩니다...'
-          : '영문 모드: 전송할 영문 문장을 입력하세요...';
-      }
-    }
-
-    function toggleHostIme() {
-      hostImeMode = hostImeMode === 'ko' ? 'en' : 'ko';
-      if (inputMode === 'realtime') {
-        textInput.value = '';
-        prevKeySeq = '';
-      } else {
-        prevKeySeq = toRealtimeKeySeq(textInput.value, hostImeMode);
-      }
-      updateImeButton();
-      updatePreview();
-    }
-
-    function syncImeOnly() {
-      toggleHostIme();
-      showToast(hostImeMode === 'ko'
-        ? '표시를 한글 모드로 맞췄습니다 (키 전송 안 함)'
-        : '표시를 영문 모드로 맞췄습니다 (키 전송 안 함)');
     }
 
     function showToast(msg) {
@@ -998,39 +953,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2000);
-    }
-
-    function updatePreview() {
-      const raw = textInput.value;
-      if (raw.length === 0) {
-        previewBox.style.display = 'none';
-        return;
-      }
-
-      const filtered = filterByImeMode(raw, hostImeMode);
-      const sentKeys = toRealtimeKeySeq(raw, hostImeMode);
-      const expected = hostImeMode === 'ko' ? dubeolsikToHangul(sentKeys) : sentKeys;
-      const modeLabel = hostImeMode === 'ko' ? '한글' : '영문';
-
-      previewBox.style.display = 'block';
-      if (sentKeys.length === 0) {
-        previewMain.textContent = '예상 출력 (' + modeLabel + '): (전송 가능한 문자가 없습니다)';
-        previewSub.textContent = hostImeMode === 'ko'
-          ? '한글 모드에서는 한글·숫자·기호만 전송됩니다.'
-          : '영문 모드에서는 영어·숫자·기호만 전송됩니다.';
-        return;
-      }
-
-      previewMain.textContent = '예상 출력 (' + modeLabel + '): ' + expected;
-      if (raw !== filtered) {
-        previewSub.textContent = hostImeMode === 'ko'
-          ? '한글 모드: 영문 알파벳은 제외됩니다.'
-          : '영문 모드: 한글 문자는 제외됩니다.';
-      } else if (sentKeys !== expected) {
-        previewSub.textContent = '전송 키코드: ' + sentKeys;
-      } else {
-        previewSub.textContent = '';
-      }
     }
 
     function sendRealtimeDiff(backspaces, insertText) {
@@ -1070,29 +992,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       rtFeed.textContent = 'ENTER';
       textInput.value = '';
       prevKeySeq = '';
-      updatePreview();
-    }
-
-    function warnFilteredIfNeeded(raw, filtered) {
-      if (raw === filtered) return;
-      const msg = hostImeMode === 'ko'
-        ? '한글 모드에서는 한글만 입력됩니다'
-        : '영문 모드에서는 영어만 입력됩니다';
-      rtFeed.textContent = hostImeMode === 'ko' ? '영문 제외됨' : '한글 제외됨';
-      const now = performance.now();
-      if (now - lastFilterWarnAt > 1500) {
-        lastFilterWarnAt = now;
-        showToast(msg);
-      }
     }
 
     function processRealtimeTextChange() {
       let val = textInput.value;
       if (val.endsWith('\n')) {
         const withoutNl = val.slice(0, -1);
-        const filtered = filterByImeMode(withoutNl, hostImeMode);
-        warnFilteredIfNeeded(withoutNl, filtered);
-        const nextSeq = toRealtimeKeySeq(withoutNl, hostImeMode);
+        const nextSeq = toRealtimeKeySeq(withoutNl);
         const diff = computeKeyDiff(prevKeySeq, nextSeq);
         if (diff.backspaces > 0 || diff.insert.length > 0) {
           sendRealtimeDiff(diff.backspaces, diff.insert);
@@ -1101,9 +1007,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
         return;
       }
 
-      const filtered = filterByImeMode(val, hostImeMode);
-      warnFilteredIfNeeded(val, filtered);
-      const nextSeq = toRealtimeKeySeq(val, hostImeMode);
+      const nextSeq = toRealtimeKeySeq(val);
       const diff = computeKeyDiff(prevKeySeq, nextSeq);
       prevKeySeq = nextSeq;
 
@@ -1114,10 +1018,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       // Trim rolling buffer on long sessions when cursor is at the end
       if (!isComposing && val.length > 80 && textInput.selectionStart === val.length) {
         textInput.value = val.slice(40);
-        prevKeySeq = toRealtimeKeySeq(textInput.value, hostImeMode);
+        prevKeySeq = toRealtimeKeySeq(textInput.value);
       }
-
-      updatePreview();
     }
 
     textInput.addEventListener('compositionstart', () => {
@@ -1182,14 +1084,53 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     textInput.addEventListener('input', () => {
       if (inputMode === 'realtime') {
         processRealtimeTextChange();
-      } else {
-        updatePreview();
       }
     });
 
     sensRange.addEventListener('input', () => {
       sensitivity = parseFloat(sensRange.value) || 1.5;
       sensVal.textContent = sensitivity.toFixed(1) + 'x';
+      try { localStorage.setItem('esp32_s3_sens', sensitivity.toFixed(1)); } catch (_) {}
+    });
+
+    async function sendQuickText(withEnter) {
+      const raw = quickTextInput.value;
+      if (!raw && !withEnter) {
+        showToast('입력된 텍스트가 없습니다');
+        return;
+      }
+      const payload = toRealtimeKeySeq(raw);
+      if (raw && !payload) {
+        showToast('전송 가능한 문자가 없습니다');
+        return;
+      }
+      if (wsConnected && ws && ws.readyState === WebSocket.OPEN) {
+        if (payload.length > 0) {
+          for (let i = 0; i < payload.length; i += 160) {
+            ws.send('t:' + payload.slice(i, i + 160));
+          }
+        }
+        if (withEnter) {
+          ws.send('k:enter');
+        }
+        quickTextInput.value = '';
+        return;
+      }
+      const res = await postForm('/api/text', {
+        text: payload,
+        enter: withEnter ? '1' : '0',
+        hangul: '1'
+      }, false);
+      if (res.ok) {
+        quickTextInput.value = '';
+      }
+    }
+
+    quickTextInput.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.keyCode === 13) && !e.isComposing) {
+        e.preventDefault();
+        sendQuickText(true);
+      }
     });
 
     function clearText() {
@@ -1198,7 +1139,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       if (inputMode === 'realtime') {
         rtFeed.textContent = '입력창 비움';
       }
-      updatePreview();
       textInput.focus();
     }
 
@@ -1231,40 +1171,31 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
         showToast('입력된 텍스트가 없습니다');
         return;
       }
-      const payload = toRealtimeKeySeq(raw, hostImeMode);
+      const payload = toRealtimeKeySeq(raw);
       if (!payload && !enterOpt.checked) {
-        showToast(hostImeMode === 'ko'
-          ? '한글 모드에서는 한글만 입력됩니다'
-          : '영문 모드에서는 영어만 입력됩니다');
+        showToast('전송 가능한 문자가 없습니다');
         return;
       }
       const res = await postForm('/api/text', {
         text: payload,
         enter: enterOpt.checked ? '1' : '0',
-        hangul: hostImeMode === 'ko' ? '1' : '0'
+        hangul: '1'
       }, false);
       if (res.ok) {
         textInput.value = '';
         prevKeySeq = '';
-        updatePreview();
       }
     }
 
     async function sendKey(key) {
       if (wsConnected && ws && ws.readyState === WebSocket.OPEN) {
         ws.send('k:' + key);
-        if (key === 'ralt' && bleConnected) {
-          toggleHostIme();
-        }
         if (inputMode === 'realtime') {
           rtFeed.textContent = key.toUpperCase();
         }
         return;
       }
-      const res = await postForm('/api/key', { key }, false);
-      if (res.ok && key === 'ralt') {
-        toggleHostIme();
-      }
+      await postForm('/api/key', { key }, false);
     }
 
     // --- WebSocket + Touchpad Mouse ---
@@ -1380,7 +1311,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 
     function updateDragUi() {
       const activeDrag = dragLocked || tapDragging || leftBtnHeld;
-      dragLockBtn.textContent = dragLocked ? '드래그 모드 ON' : '드래그 모드 OFF';
+      dragLockBtn.textContent = dragLocked ? '드래그 ON' : '드래그 OFF';
       dragLockBtn.classList.toggle('key-accent', dragLocked);
       dragLockBtn.classList.toggle('key-mod', !dragLocked);
       leftMouseBtn.classList.toggle('pressed', activeDrag);
@@ -1764,6 +1695,14 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       }
     }
 
+    let initialView = 'touchpad';
+    try {
+      const savedView = localStorage.getItem('esp32_s3_view');
+      if (savedView === 'touchpad' || savedView === 'keyboard') {
+        initialView = savedView;
+      }
+    } catch (_) {}
+    switchView(initialView);
     setInputMode('realtime');
     connectWs();
     pollStatus();
