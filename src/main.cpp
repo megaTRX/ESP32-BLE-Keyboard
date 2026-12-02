@@ -154,13 +154,14 @@ void handleRoot() {
 }
 
 void handleStatus() {
-  char buf[224];
+  char buf[240];
   snprintf(buf, sizeof(buf),
-           "{\"connected\":%s,\"stations\":%d,\"ws\":%u,\"ble\":%s,\"ble_adv\":%s,\"buttons\":%u,\"boot\":%s}",
+           "{\"connected\":%s,\"stations\":%d,\"ws\":%u,\"ble\":%s,\"ble_count\":%u,\"ble_adv\":%s,\"buttons\":%u,\"boot\":%s}",
            usbCombo.isConnected() ? "true" : "false",
            WiFi.softAPgetStationNum(),
            static_cast<unsigned>(wsServer.connectedCount()),
            bleBridge.isConnected() ? "true" : "false",
+           static_cast<unsigned>(bleBridge.connectedCount()),
            bleBridge.isAdvertising() ? "true" : "false",
            static_cast<unsigned>(usbCombo.mouseButtons()),
            (usbCombo.isKeyboardBootProtocol() || usbCombo.isMouseBootProtocol()) ? "true" : "false");

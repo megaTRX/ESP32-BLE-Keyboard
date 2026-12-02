@@ -23,21 +23,26 @@ struct RxPacket {
 QueueHandle_t gRxQueue = nullptr;
 NimBLEServer* gServer = nullptr;
 NimBLECharacteristic* gTxChar = nullptr;
-std::atomic<bool> gConnected{false};
+std::atomic<uint8_t> gConnectedCount{0};
 std::atomic<uint32_t> gDropped{0};
 
 class BridgeServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* pServer, ble_gap_conn_desc* desc) override {
-    gConnected.store(true, std::memory_order_relaxed);
+    const size_t count = pServer->getConnectedCount();
+    gConnectedCount.store(static_cast<uint8_t>(count), std::memory_order_relaxed);
     // Request low-latency connection interval (7.5ms - 15ms) for responsive mouse/key events.
     if (desc != nullptr) {
       pServer->updateConnParams(desc->conn_handle, 6, 12, 0, 200);
     }
+    // Keep advertising while connection slots remain (up to CONFIG_BT_NIMBLE_MAX_CONNECTIONS).
+    if (count < CONFIG_BT_NIMBLE_MAX_CONNECTIONS) {
+      NimBLEDevice::startAdvertising();
+    }
   }
 
-  void onDisconnect(NimBLEServer* /*pServer*/) override {
-    gConnected.store(false, std::memory_order_relaxed);
-    NimBLEDevice::startAdvertising();
+  void onDisconnect(NimBLEServer* pServer) override {
+    gConnectedCount.store(static_cast<uint8_t>(pServer->getConnectedCount()),
+                          std::memory_order_relaxed);
   }
 };
 
@@ -120,7 +125,7 @@ void BleBridge::poll(MessageHandler handler) {
 
 void BleBridge::notifyText(const char* text) {
   if (gTxChar == nullptr || text == nullptr ||
-      !gConnected.load(std::memory_order_relaxed)) {
+      gConnectedCount.load(std::memory_order_relaxed) == 0) {
     return;
   }
   gTxChar->setValue(reinterpret_cast<const uint8_t*>(text), strlen(text));
@@ -128,7 +133,11 @@ void BleBridge::notifyText(const char* text) {
 }
 
 bool BleBridge::isConnected() const {
-  return gConnected.load(std::memory_order_relaxed);
+  return gConnectedCount.load(std::memory_order_relaxed) > 0;
+}
+
+uint8_t BleBridge::connectedCount() const {
+  return gConnectedCount.load(std::memory_order_relaxed);
 }
 
 bool BleBridge::isAdvertising() const {

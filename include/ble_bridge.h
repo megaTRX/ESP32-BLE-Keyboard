@@ -12,6 +12,7 @@ class BleBridge {
   void poll(MessageHandler handler);
   void notifyText(const char* text);
   bool isConnected() const;
+  uint8_t connectedCount() const;
   bool isAdvertising() const;
   uint32_t droppedPackets() const;
 };
