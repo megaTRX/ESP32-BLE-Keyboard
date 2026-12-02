@@ -2,7 +2,9 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <cstdlib>
+#include <cstring>
 
+#include "ble_bridge.h"
 #include "usb_combo.h"
 #include "web_ui.h"
 #include "ws_server.h"
@@ -11,15 +13,18 @@ namespace {
 
 constexpr char kApSsid[] = "ESP32-Keyboard";
 constexpr char kApPassword[] = "12345678";
+constexpr char kBleDeviceName[] = "ESP32-S3-Bridge";
 const IPAddress kApIp(192, 168, 4, 1);
 const IPAddress kApSubnet(255, 255, 255, 0);
 constexpr uint8_t kBootPin = 0;
 
 UsbCombo usbCombo;
+BleBridge bleBridge;
 WebServer server(80);
 SimpleWsServer wsServer(81);
 
 bool wasConnected = false;
+bool wasBleConnected = false;
 bool serialWarnedDisconnected = false;
 uint32_t bootBtnDownAt = 0;
 
@@ -149,12 +154,14 @@ void handleRoot() {
 }
 
 void handleStatus() {
-  char buf[160];
+  char buf[224];
   snprintf(buf, sizeof(buf),
-           "{\"connected\":%s,\"stations\":%d,\"ws\":%u,\"buttons\":%u,\"boot\":%s}",
+           "{\"connected\":%s,\"stations\":%d,\"ws\":%u,\"ble\":%s,\"ble_adv\":%s,\"buttons\":%u,\"boot\":%s}",
            usbCombo.isConnected() ? "true" : "false",
            WiFi.softAPgetStationNum(),
            static_cast<unsigned>(wsServer.connectedCount()),
+           bleBridge.isConnected() ? "true" : "false",
+           bleBridge.isAdvertising() ? "true" : "false",
            static_cast<unsigned>(usbCombo.mouseButtons()),
            (usbCombo.isKeyboardBootProtocol() || usbCombo.isMouseBootProtocol()) ? "true" : "false");
   server.send(200, "application/json; charset=utf-8", buf);
@@ -327,13 +334,41 @@ void handleBootloader() {
   usbCombo.enterBootloader();
 }
 
-void handleWsMessage(uint8_t clientIdx, const char* msg, size_t len) {
+using StatusReplyFn = void (*)(void* ctx, const char* text);
+
+void replyViaWs(void* ctx, const char* text) {
+  const uint8_t clientIdx = *static_cast<const uint8_t*>(ctx);
+  wsServer.sendText(clientIdx, text);
+}
+
+void replyViaBle(void* /*ctx*/, const char* text) {
+  bleBridge.notifyText(text);
+}
+
+// Shared dispatcher for WebSocket and BLE GATT NUS control packets.
+void processControlCommand(const char* msg,
+                           size_t len,
+                           bool allowRawTextFallback,
+                           StatusReplyFn replyFn,
+                           void* replyCtx) {
   if (len == 0) {
     return;
   }
 
-  if (msg[0] == 'p') {
-    wsServer.sendText(clientIdx, usbCombo.isConnected() ? "ok:1" : "ok:0");
+  if (msg[0] == 'p' && (len == 1 || msg[1] == '\r' || msg[1] == '\n')) {
+    if (replyFn != nullptr) {
+      replyFn(replyCtx, usbCombo.isConnected() ? "ok:1" : "ok:0");
+    }
+    return;
+  }
+
+  if (len >= 14 && strncmp(msg, "sys:bootloader", 14) == 0 &&
+      (len == 14 || msg[14] == '\r' || msg[14] == '\n')) {
+    if (replyFn != nullptr) {
+      replyFn(replyCtx, "bootloader");
+    }
+    delay(200);
+    usbCombo.enterBootloader();
     return;
   }
 
@@ -377,34 +412,56 @@ void handleWsMessage(uint8_t clientIdx, const char* msg, size_t len) {
     return;
   }
 
-  // Format: "t:<text>" (realtime text chunk)
+  // Format: "t:<text>" (realtime text chunk; for BLE also supports Hangul conversion)
   if (len >= 3 && msg[0] == 't' && msg[1] == ':') {
-    String chunk(msg + 2);
-    sendUtf8Text(chunk, false);
+    String chunk;
+    chunk.concat(msg + 2, len - 2);
+    sendUtf8Text(chunk, allowRawTextFallback);
     return;
   }
 
-  // Format: "k:<key>" (special key over WS)
+  // Format: "k:<key>" (special key; strip trailing CR/LF for serial terminal apps)
   if (len >= 3 && msg[0] == 'k' && msg[1] == ':') {
-    String keyName(msg + 2);
+    size_t keyLen = len - 2;
+    while (keyLen > 0 &&
+           (msg[2 + keyLen - 1] == '\r' || msg[2 + keyLen - 1] == '\n')) {
+      --keyLen;
+    }
+    String keyName;
+    keyName.concat(msg + 2, keyLen);
     dispatchSpecialKey(keyName);
     return;
   }
 
   // Format: "c:<btn>" (click), "d:<btn>" (down), "u:<btn>" (up)
-  if (len >= 3 && msg[1] == ':') {
+  if (len >= 3 && (msg[0] == 'c' || msg[0] == 'd' || msg[0] == 'u') &&
+      msg[1] == ':') {
     const uint8_t btn = parseMouseButtonChar(msg[2]);
-    if (btn == 0) {
+    if (btn != 0) {
+      if (msg[0] == 'c') {
+        usbCombo.mouseClick(btn);
+      } else if (msg[0] == 'd') {
+        usbCombo.mousePress(btn);
+      } else if (msg[0] == 'u') {
+        usbCombo.mouseRelease(btn);
+      }
       return;
     }
-    if (msg[0] == 'c') {
-      usbCombo.mouseClick(btn);
-    } else if (msg[0] == 'd') {
-      usbCombo.mousePress(btn);
-    } else if (msg[0] == 'u') {
-      usbCombo.mouseRelease(btn);
-    }
   }
+
+  if (allowRawTextFallback) {
+    String rawText;
+    rawText.concat(msg, len);
+    sendUtf8Text(rawText, true);
+  }
+}
+
+void handleWsMessage(uint8_t clientIdx, const char* msg, size_t len) {
+  processControlCommand(msg, len, false, replyViaWs, &clientIdx);
+}
+
+void handleBleMessage(const char* msg, size_t len) {
+  processControlCommand(msg, len, true, replyViaBle, nullptr);
 }
 
 void handleNotFound() {
@@ -486,7 +543,13 @@ void setup() {
 
   pinMode(kBootPin, INPUT_PULLUP);
   Serial.begin(115200);
-  Serial.println("Starting ESP32-S3 USB Boot HID Combo (SoftAP + WS)...");
+  Serial.println("Starting ESP32-S3 USB Boot HID Combo (BLE NUS + SoftAP + WS)...");
+
+  if (bleBridge.begin(kBleDeviceName)) {
+    Serial.printf("BLE GATT NUS bridge started: name=%s\n", kBleDeviceName);
+  } else {
+    Serial.println("BLE GATT NUS bridge FAILED to start.");
+  }
 
   setupSoftApAndServers();
   Serial.printf("Free heap after init: %u bytes\n", ESP.getFreeHeap());
@@ -499,6 +562,13 @@ void loop() {
     Serial.println(isConnected ? "USB host ready." : "USB host disconnected/suspended.");
   }
 
+  const bool isBle = bleBridge.isConnected();
+  if (isBle != wasBleConnected) {
+    wasBleConnected = isBle;
+    Serial.println(isBle ? "[BLE] Client connected." : "[BLE] Client disconnected.");
+  }
+
+  bleBridge.poll(handleBleMessage);
   wsServer.loop();
   server.handleClient();
   processSerialInput();
