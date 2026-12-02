@@ -3,7 +3,7 @@
 #include <WiFi.h>
 #include <cstdlib>
 
-#include "ble_combo.h"
+#include "usb_combo.h"
 #include "web_ui.h"
 #include "ws_server.h"
 
@@ -13,22 +13,19 @@ constexpr char kApSsid[] = "ESP32-Keyboard";
 constexpr char kApPassword[] = "12345678";
 const IPAddress kApIp(192, 168, 4, 1);
 const IPAddress kApSubnet(255, 255, 255, 0);
+constexpr uint8_t kBootPin = 0;
 
-BleCombo bleCombo("ESP32-Combo", "Espressif", 100);
+UsbCombo usbCombo;
 WebServer server(80);
 SimpleWsServer wsServer(81);
 
 bool wasConnected = false;
 bool serialWarnedDisconnected = false;
+uint32_t bootBtnDownAt = 0;
 
 struct SingleKeyEntry {
   const char* name;
   uint8_t code;
-};
-
-struct MediaKeyEntry {
-  const char* name;
-  const MediaKeyReport* report;
 };
 
 constexpr SingleKeyEntry kSingleKeys[] = {
@@ -38,6 +35,7 @@ constexpr SingleKeyEntry kSingleKeys[] = {
     {"tab", KEY_TAB},
     {"esc", KEY_ESC},
     {"delete", KEY_DELETE},
+    {"insert", KEY_INSERT},
     {"home", KEY_HOME},
     {"end", KEY_END},
     {"page_up", KEY_PAGE_UP},
@@ -47,12 +45,18 @@ constexpr SingleKeyEntry kSingleKeys[] = {
     {"left", KEY_LEFT_ARROW},
     {"right", KEY_RIGHT_ARROW},
     {"ralt", KEY_RIGHT_ALT},
-};
-
-constexpr MediaKeyEntry kMediaKeys[] = {
-    {"vol_up", &KEY_MEDIA_VOLUME_UP},
-    {"vol_down", &KEY_MEDIA_VOLUME_DOWN},
-    {"vol_mute", &KEY_MEDIA_MUTE},
+    {"f1", KEY_F1},
+    {"f2", KEY_F2},
+    {"f3", KEY_F3},
+    {"f4", KEY_F4},
+    {"f5", KEY_F5},
+    {"f6", KEY_F6},
+    {"f7", KEY_F7},
+    {"f8", KEY_F8},
+    {"f9", KEY_F9},
+    {"f10", KEY_F10},
+    {"f11", KEY_F11},
+    {"f12", KEY_F12},
 };
 
 void sendJson(int statusCode, bool ok, const char* message) {
@@ -60,34 +64,22 @@ void sendJson(int statusCode, bool ok, const char* message) {
   snprintf(buf, sizeof(buf),
            "{\"ok\":%s,\"connected\":%s,\"message\":\"%s\"}",
            ok ? "true" : "false",
-           bleCombo.isConnected() ? "true" : "false",
+           usbCombo.isConnected() ? "true" : "false",
            message);
   server.send(statusCode, "application/json; charset=utf-8", buf);
 }
 
 void sendComboKey(uint8_t modifier, uint8_t key) {
-  bleCombo.press(modifier);
-  bleCombo.press(key);
-  delay(30);
-  bleCombo.releaseAll();
+  usbCombo.press(modifier);
+  usbCombo.press(key);
+  delay(25);
+  usbCombo.releaseAll();
 }
 
 bool dispatchSpecialKey(const String& keyName) {
-  if (keyName == "ralt") {
-    bleCombo.press(KEY_RIGHT_ALT);
-    delay(35);
-    bleCombo.release(KEY_RIGHT_ALT);
-    return true;
-  }
   for (const auto& entry : kSingleKeys) {
     if (keyName == entry.name) {
-      bleCombo.write(entry.code);
-      return true;
-    }
-  }
-  for (const auto& entry : kMediaKeys) {
-    if (keyName == entry.name) {
-      bleCombo.write(*entry.report);
+      usbCombo.write(entry.code);
       return true;
     }
   }
@@ -109,6 +101,18 @@ bool dispatchSpecialKey(const String& keyName) {
   }
   if (keyName == "ctrl_a") {
     sendComboKey(KEY_LEFT_CTRL, 'a');
+    return true;
+  }
+  if (keyName == "alt_tab") {
+    sendComboKey(KEY_LEFT_ALT, KEY_TAB);
+    return true;
+  }
+  if (keyName == "ctrl_alt_del") {
+    usbCombo.press(KEY_LEFT_CTRL);
+    usbCombo.press(KEY_LEFT_ALT);
+    usbCombo.press(KEY_DELETE);
+    delay(40);
+    usbCombo.releaseAll();
     return true;
   }
   return false;
@@ -145,13 +149,14 @@ void handleRoot() {
 }
 
 void handleStatus() {
-  char buf[128];
+  char buf[160];
   snprintf(buf, sizeof(buf),
-           "{\"connected\":%s,\"stations\":%d,\"ws\":%u,\"buttons\":%u}",
-           bleCombo.isConnected() ? "true" : "false",
+           "{\"connected\":%s,\"stations\":%d,\"ws\":%u,\"buttons\":%u,\"boot\":%s}",
+           usbCombo.isConnected() ? "true" : "false",
            WiFi.softAPgetStationNum(),
            static_cast<unsigned>(wsServer.connectedCount()),
-           static_cast<unsigned>(bleCombo.mouseButtons()));
+           static_cast<unsigned>(usbCombo.mouseButtons()),
+           (usbCombo.isKeyboardBootProtocol() || usbCombo.isMouseBootProtocol()) ? "true" : "false");
   server.send(200, "application/json; charset=utf-8", buf);
 }
 
@@ -175,20 +180,21 @@ constexpr const char* kCompatConsonant[30] = {
 
 void sendAsciiKeySequence(const char* seq) {
   while (*seq != '\0') {
-    bleCombo.write(static_cast<uint8_t>(*seq));
+    usbCombo.write(static_cast<uint8_t>(*seq));
     ++seq;
   }
 }
 
-void sendUtf8Text(const char* str, size_t len, bool convertHangul) {
-  const auto* data = reinterpret_cast<const uint8_t*>(str);
+void sendUtf8Text(const String& text, bool convertHangul) {
+  const auto* data = reinterpret_cast<const uint8_t*>(text.c_str());
+  const size_t len = text.length();
   size_t i = 0;
 
   while (i < len) {
     const uint8_t b0 = data[i];
     if (b0 < 0x80) {
       if (b0 != '\r') {
-        bleCombo.write(b0);
+        usbCombo.write(b0);
       }
       ++i;
       continue;
@@ -230,8 +236,8 @@ void sendUtf8Text(const char* str, size_t len, bool convertHangul) {
 }
 
 void handleText() {
-  if (!bleCombo.isConnected()) {
-    sendJson(200, false, "BLE 미연결 (호스트와 먼저 페어링하세요)");
+  if (!usbCombo.isConnected()) {
+    sendJson(200, false, "USB 미연결 (PC USB 포트를 확인하세요)");
     return;
   }
 
@@ -245,10 +251,10 @@ void handleText() {
   }
 
   if (text.length() > 0) {
-    sendUtf8Text(text.c_str(), text.length(), convertHangul);
+    sendUtf8Text(text, convertHangul);
   }
   if (withEnter) {
-    bleCombo.write(KEY_RETURN);
+    usbCombo.write(KEY_RETURN);
   }
 
   Serial.printf("[Web] Sent text (%u bytes, enter=%d, hangul=%d)\n",
@@ -259,8 +265,8 @@ void handleText() {
 }
 
 void handleKey() {
-  if (!bleCombo.isConnected()) {
-    sendJson(200, false, "BLE 미연결 (호스트와 먼저 페어링하세요)");
+  if (!usbCombo.isConnected()) {
+    sendJson(200, false, "USB 미연결 (PC USB 포트를 확인하세요)");
     return;
   }
 
@@ -275,8 +281,8 @@ void handleKey() {
 }
 
 void handleMouseMove() {
-  if (!bleCombo.isConnected()) {
-    sendJson(200, false, "BLE 미연결 (호스트와 먼저 페어링하세요)");
+  if (!usbCombo.isConnected()) {
+    sendJson(200, false, "USB 미연결 (PC USB 포트를 확인하세요)");
     return;
   }
 
@@ -288,13 +294,13 @@ void handleMouseMove() {
     return;
   }
 
-  bleCombo.mouseMove(dx, dy, wheel);
+  usbCombo.mouseMove(dx, dy, wheel);
   sendJson(200, true, "ok");
 }
 
 void handleMouseClick() {
-  if (!bleCombo.isConnected()) {
-    sendJson(200, false, "BLE 미연결 (호스트와 먼저 페어링하세요)");
+  if (!usbCombo.isConnected()) {
+    sendJson(200, false, "USB 미연결 (PC USB 포트를 확인하세요)");
     return;
   }
 
@@ -306,13 +312,19 @@ void handleMouseClick() {
 
   const String action = server.arg("action");
   if (action == "down") {
-    bleCombo.mousePress(btn);
+    usbCombo.mousePress(btn);
   } else if (action == "up") {
-    bleCombo.mouseRelease(btn);
+    usbCombo.mouseRelease(btn);
   } else {
-    bleCombo.mouseClick(btn);
+    usbCombo.mouseClick(btn);
   }
   sendJson(200, true, "마우스 동작 완료");
+}
+
+void handleBootloader() {
+  sendJson(200, true, "업로드 모드(ROM 부트로더)로 전환합니다");
+  delay(250);
+  usbCombo.enterBootloader();
 }
 
 void handleWsMessage(uint8_t clientIdx, const char* msg, size_t len) {
@@ -321,43 +333,11 @@ void handleWsMessage(uint8_t clientIdx, const char* msg, size_t len) {
   }
 
   if (msg[0] == 'p') {
-    wsServer.sendText(clientIdx, bleCombo.isConnected() ? "ok:1" : "ok:0");
+    wsServer.sendText(clientIdx, usbCombo.isConnected() ? "ok:1" : "ok:0");
     return;
   }
 
-  if (!bleCombo.isConnected()) {
-    if (msg[0] == 't' || msg[0] == 'b' || msg[0] == 'k' || msg[0] == 'c') {
-      wsServer.sendText(clientIdx, "ok:0");
-    }
-    return;
-  }
-
-  // Format: "t:<utf8_or_ascii>" (real-time key/text)
-  if (len >= 3 && msg[0] == 't' && msg[1] == ':') {
-    Serial.printf("[WS] Key text: %.*s\n", static_cast<int>(len - 2), msg + 2);
-    sendUtf8Text(msg + 2, len - 2, true);
-    return;
-  }
-
-  // Format: "b:<count>" (real-time backspace repeat)
-  if (len >= 3 && msg[0] == 'b' && msg[1] == ':') {
-    long count = strtol(msg + 2, nullptr, 10);
-    if (count < 1) {
-      count = 1;
-    } else if (count > 64) {
-      count = 64;
-    }
-    Serial.printf("[WS] Backspace x%ld\n", count);
-    for (long i = 0; i < count; ++i) {
-      bleCombo.write(KEY_BACKSPACE);
-    }
-    return;
-  }
-
-  // Format: "k:<key_name>" (real-time special key)
-  if (len >= 3 && msg[0] == 'k' && msg[1] == ':') {
-    Serial.printf("[WS] Special key: %s\n", msg + 2);
-    dispatchSpecialKey(String(msg + 2));
+  if (!usbCombo.isConnected()) {
     return;
   }
 
@@ -368,7 +348,7 @@ void handleWsMessage(uint8_t clientIdx, const char* msg, size_t len) {
     if (endPtr != nullptr && *endPtr == ',') {
       const long dy = strtol(endPtr + 1, nullptr, 10);
       if (dx != 0 || dy != 0) {
-        bleCombo.mouseMove(static_cast<int>(dx), static_cast<int>(dy), 0);
+        usbCombo.mouseMove(static_cast<int>(dx), static_cast<int>(dy), 0);
       }
     }
     return;
@@ -378,8 +358,36 @@ void handleWsMessage(uint8_t clientIdx, const char* msg, size_t len) {
   if (len >= 3 && msg[0] == 'w' && msg[1] == ':') {
     const long wheel = strtol(msg + 2, nullptr, 10);
     if (wheel != 0) {
-      bleCombo.mouseMove(0, 0, static_cast<int>(wheel));
+      usbCombo.mouseMove(0, 0, static_cast<int>(wheel));
     }
+    return;
+  }
+
+  // Format: "b:<count>" (backspaces for realtime typing)
+  if (len >= 3 && msg[0] == 'b' && msg[1] == ':') {
+    long count = strtol(msg + 2, nullptr, 10);
+    if (count > 0) {
+      if (count > 64) {
+        count = 64;
+      }
+      for (long i = 0; i < count; ++i) {
+        usbCombo.write(KEY_BACKSPACE);
+      }
+    }
+    return;
+  }
+
+  // Format: "t:<text>" (realtime text chunk)
+  if (len >= 3 && msg[0] == 't' && msg[1] == ':') {
+    String chunk(msg + 2);
+    sendUtf8Text(chunk, false);
+    return;
+  }
+
+  // Format: "k:<key>" (special key over WS)
+  if (len >= 3 && msg[0] == 'k' && msg[1] == ':') {
+    String keyName(msg + 2);
+    dispatchSpecialKey(keyName);
     return;
   }
 
@@ -390,14 +398,11 @@ void handleWsMessage(uint8_t clientIdx, const char* msg, size_t len) {
       return;
     }
     if (msg[0] == 'c') {
-      Serial.printf("[WS] Mouse click: %c\n", msg[2]);
-      bleCombo.mouseClick(btn);
+      usbCombo.mouseClick(btn);
     } else if (msg[0] == 'd') {
-      Serial.printf("[WS] Mouse down: %c\n", msg[2]);
-      bleCombo.mousePress(btn);
+      usbCombo.mousePress(btn);
     } else if (msg[0] == 'u') {
-      Serial.printf("[WS] Mouse up: %c\n", msg[2]);
-      bleCombo.mouseRelease(btn);
+      usbCombo.mouseRelease(btn);
     }
   }
 }
@@ -422,6 +427,7 @@ void setupSoftApAndServers() {
   server.on("/api/key", HTTP_POST, handleKey);
   server.on("/api/mouse/move", HTTP_POST, handleMouseMove);
   server.on("/api/mouse/click", HTTP_POST, handleMouseClick);
+  server.on("/api/bootloader", HTTP_POST, handleBootloader);
   server.onNotFound(handleNotFound);
   server.begin();
   Serial.println("HTTP server started on port 80.");
@@ -443,42 +449,59 @@ void processSerialInput() {
       continue;
     }
 
-    if (!bleCombo.isConnected()) {
+    if (!usbCombo.isConnected()) {
       if (!serialWarnedDisconnected) {
-        Serial.println("[Serial] BLE not connected; input ignored.");
+        Serial.println("[Serial] USB not ready; input ignored.");
         serialWarnedDisconnected = true;
       }
       continue;
     }
 
     if (ch < 128) {
-      bleCombo.write(static_cast<uint8_t>(ch));
+      usbCombo.write(static_cast<uint8_t>(ch));
     }
+  }
+}
+
+void checkBootButtonHold() {
+  if (digitalRead(kBootPin) == LOW) {
+    if (bootBtnDownAt == 0) {
+      bootBtnDownAt = millis();
+    } else if ((millis() - bootBtnDownAt) >= 2000) {
+      Serial.println("[SYS] BOOT button held 2s -> entering ROM bootloader.");
+      delay(50);
+      usbCombo.enterBootloader();
+    }
+  } else {
+    bootBtnDownAt = 0;
   }
 }
 
 }  // namespace
 
 void setup() {
-  Serial.begin(115200);
-  delay(200);
+  // Start USB Boot HID first so BIOS/UEFI enumerates keyboard & mouse immediately at POST.
+  usbCombo.setKeyDelayMs(8);
+  usbCombo.begin();
 
-  Serial.println("Starting ESP32-Combo BLE HID (NimBLE + SoftAP + WS)...");
-  bleCombo.setKeyDelayMs(10);
-  bleCombo.begin();
+  pinMode(kBootPin, INPUT_PULLUP);
+  Serial.begin(115200);
+  Serial.println("Starting ESP32-S3 USB Boot HID Combo (SoftAP + WS)...");
+
   setupSoftApAndServers();
   Serial.printf("Free heap after init: %u bytes\n", ESP.getFreeHeap());
 }
 
 void loop() {
-  const bool isConnected = bleCombo.isConnected();
+  const bool isConnected = usbCombo.isConnected();
   if (isConnected != wasConnected) {
     wasConnected = isConnected;
-    Serial.println(isConnected ? "BLE host connected." : "BLE host disconnected.");
+    Serial.println(isConnected ? "USB host ready." : "USB host disconnected/suspended.");
   }
 
   wsServer.loop();
   server.handleClient();
   processSerialInput();
+  checkBootButtonHold();
   delay(1);
 }

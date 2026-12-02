@@ -471,8 +471,73 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     }
     .mouse-btns {
       display: grid;
-      grid-template-columns: 2fr 1.2fr 2fr;
+      grid-template-columns: 1.45fr 1.6fr 1.45fr;
       gap: 8px;
+      align-items: stretch;
+    }
+    .mouse-btns button {
+      min-height: 145px;
+    }
+    .wheel-track {
+      position: relative;
+      min-height: 145px;
+      height: 145px;
+      border-radius: 10px;
+      border: 1px solid var(--key-border);
+      background-color: var(--input-bg);
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 11px,
+        var(--border) 11px,
+        var(--border) 14px
+      );
+      background-size: 100% 14px;
+      background-position: 0 0;
+      box-shadow: inset 0 6px 12px rgba(0, 0, 0, 0.28), inset 0 -6px 12px rgba(0, 0, 0, 0.28);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 6px;
+      color: var(--muted);
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      cursor: ns-resize;
+      overflow: hidden;
+      margin-bottom: 3px;
+      transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .wheel-track.active,
+    .wheel-track.flinging {
+      border-color: var(--accent);
+      box-shadow: inset 0 6px 12px rgba(0, 0, 0, 0.28), inset 0 -6px 12px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--accent);
+    }
+    .wheel-arrow {
+      font-size: 0.7rem;
+      line-height: 1;
+      opacity: 0.7;
+      pointer-events: none;
+    }
+    .wheel-badge {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--chassis-sticky);
+      border: 1px solid var(--border);
+      color: var(--text);
+      pointer-events: none;
+      letter-spacing: 0.04em;
+      text-align: center;
+      line-height: 1.25;
+    }
+    .wheel-track.active .wheel-badge,
+    .wheel-track.flinging .wheel-badge {
+      border-color: var(--accent);
+      color: var(--accent);
     }
     .dpad {
       display: grid;
@@ -520,8 +585,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   <div class="container">
     <div class="card header-sticky">
       <div class="brand">
-        <h1 class="title">ESP32-Combo HID</h1>
-        <span class="subtitle">NIMBLE · 192.168.4.1</span>
+        <h1 class="title">ESP32-S3 USB Combo</h1>
+        <span class="subtitle">USB BOOT HID · BIOS · 192.168.4.1</span>
       </div>
       <div class="header-right">
         <span id="wsPill" class="ws-pill">WS</span>
@@ -577,12 +642,16 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       </div>
       <div class="sens-row">
         <span>감도</span>
-        <input type="range" id="sensRange" min="0.5" max="5.0" step="0.1" value="1.5" />
+        <input type="range" id="sensRange" min="0.5" max="10.0" step="0.1" value="1.5" />
         <span id="sensVal" class="sens-val">1.5x</span>
       </div>
       <div class="mouse-btns">
         <button id="leftMouseBtn" class="key-mod" onpointerdown="mouseBtnDown('left', event)" onpointerup="mouseBtnUp('left', event)" onpointercancel="mouseBtnUp('left', event)">좌클릭 <span class="key-sub">L-BTN</span></button>
-        <button class="key-mod" onclick="mouseClick('middle')">휠 <span class="key-sub">MID</span></button>
+        <div id="wheelTrack" class="wheel-track" role="slider" aria-label="세로 휠 스크롤 및 미들 클릭">
+          <span class="wheel-arrow">▲</span>
+          <span class="wheel-badge">WHEEL<br />MID</span>
+          <span class="wheel-arrow">▼</span>
+        </div>
         <button class="key-mod" onclick="mouseClick('right')">우클릭 <span class="key-sub">R-BTN</span></button>
       </div>
     </div>
@@ -628,11 +697,21 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     </div>
 
     <div class="card">
-      <p class="section-label">Media Volume</p>
-      <div class="grid-3">
-        <button class="key-mod" onclick="sendKey('vol_down')">볼륨 - <span class="key-sub">VOL DN</span></button>
-        <button class="key-mod" onclick="sendKey('vol_mute')">음소거 <span class="key-sub">MUTE</span></button>
-        <button class="key-mod" onclick="sendKey('vol_up')">볼륨 + <span class="key-sub">VOL UP</span></button>
+      <p class="section-label">BIOS &amp; Function Keys</p>
+      <div class="grid-4" style="margin-bottom: 10px;">
+        <button class="key-mod" onclick="sendKey('f1')"><span class="mono">F1</span></button>
+        <button class="key-mod" onclick="sendKey('f2')"><span class="mono">F2</span><span class="key-sub">BIOS</span></button>
+        <button class="key-mod" onclick="sendKey('f8')"><span class="mono">F8</span><span class="key-sub">BOOT</span></button>
+        <button class="key-mod" onclick="sendKey('f10')"><span class="mono">F10</span><span class="key-sub">SAVE</span></button>
+      </div>
+      <div class="grid-4" style="margin-bottom: 10px;">
+        <button class="key-mod" onclick="sendKey('f11')"><span class="mono">F11</span></button>
+        <button class="key-mod" onclick="sendKey('f12')"><span class="mono">F12</span><span class="key-sub">BOOT</span></button>
+        <button class="key-mod" onclick="sendKey('alt_tab')"><span class="mono">ALT+TAB</span></button>
+        <button class="key-mod" onclick="sendKey('ctrl_alt_del')"><span class="mono">C+A+DEL</span></button>
+      </div>
+      <div class="row">
+        <button class="key-mod" style="flex: 1;" onclick="enterBootloaderMode()">업로드 모드 전환 <span class="key-sub">ROM BOOTLOADER (COM3)</span></button>
       </div>
     </div>
   </div>
@@ -833,6 +912,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     const sensVal = document.getElementById('sensVal');
     const dragLockBtn = document.getElementById('dragLockBtn');
     const leftMouseBtn = document.getElementById('leftMouseBtn');
+    const wheelTrack = document.getElementById('wheelTrack');
     const toastEl = document.getElementById('toast');
 
     let toastTimer = null;
@@ -1211,10 +1291,10 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       };
       ws.onmessage = (ev) => {
         if (ev.data === 'ok:1') {
-          setBleStatus(true);
+          setBleStatus(true, false);
         } else if (ev.data === 'ok:0') {
-          setBleStatus(false);
-          showToast('BLE 미연결 (호스트와 먼저 페어링하세요)');
+          setBleStatus(false, false);
+          showToast('USB 미연결 (PC USB 포트를 확인하세요)');
         }
       };
     }
@@ -1453,6 +1533,149 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       maxTouches = 0;
     });
 
+    // --- Vertical Wheel Track (Tap=MID, Drag=Step Scroll, Fling=Inertia) ---
+    const WHEEL_PX_PER_NOTCH = 15;
+    let wheelGrooveY = 0;
+    let wheelAcc = 0;
+    let wheelStartTime = 0;
+    let wheelLastY = 0;
+    let wheelLastMoveAt = 0;
+    let wheelTotalMove = 0;
+    let wheelVelY = 0;
+    let wheelFlingVel = 0;
+    let wheelFlingRaf = null;
+    let wheelFlingLastTs = 0;
+    let wheelLastTouchEndAt = 0;
+
+    function stopWheelFling() {
+      wheelFlingVel = 0;
+      if (wheelFlingRaf !== null) {
+        cancelAnimationFrame(wheelFlingRaf);
+        wheelFlingRaf = null;
+      }
+      wheelTrack.classList.remove('flinging');
+    }
+
+    function applyWheelDeltaPx(dy) {
+      wheelGrooveY = (wheelGrooveY + dy) % 1400;
+      wheelTrack.style.backgroundPosition = '0 ' + wheelGrooveY.toFixed(1) + 'px';
+      // Smartphone-style natural scroll: swipe up (dy < 0) -> wheel < 0 (scroll down)
+      wheelAcc += dy / WHEEL_PX_PER_NOTCH;
+      const steps = Math.trunc(wheelAcc);
+      if (steps !== 0) {
+        wheelAcc -= steps;
+        sendMouseMove(0, 0, steps);
+      }
+    }
+
+    function stepWheelFling(ts) {
+      if (Math.abs(wheelFlingVel) < 0.04) {
+        stopWheelFling();
+        return;
+      }
+      const dt = Math.min(32, Math.max(4, ts - wheelFlingLastTs));
+      wheelFlingLastTs = ts;
+      applyWheelDeltaPx(wheelFlingVel * dt);
+      wheelFlingVel *= Math.pow(0.92, dt / 16.67);
+      wheelFlingRaf = requestAnimationFrame(stepWheelFling);
+    }
+
+    function startWheelFling(vel) {
+      stopWheelFling();
+      wheelFlingVel = Math.max(-4.5, Math.min(4.5, vel));
+      wheelFlingLastTs = performance.now();
+      wheelTrack.classList.add('flinging');
+      wheelFlingRaf = requestAnimationFrame(stepWheelFling);
+    }
+
+    wheelTrack.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      stopWheelFling();
+      wheelTrack.classList.add('active');
+      const t = e.touches[0];
+      const now = performance.now();
+      wheelStartTime = now;
+      wheelLastMoveAt = now;
+      wheelLastY = t.clientY;
+      wheelTotalMove = 0;
+      wheelVelY = 0;
+      wheelAcc = 0;
+    }, { passive: false });
+
+    wheelTrack.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const t = e.touches[0];
+      const now = performance.now();
+      const dy = t.clientY - wheelLastY;
+      const dt = Math.max(1, now - wheelLastMoveAt);
+      wheelLastY = t.clientY;
+      wheelLastMoveAt = now;
+      wheelTotalMove += Math.abs(dy);
+      wheelVelY = wheelVelY * 0.45 + (dy / dt) * 0.55;
+      applyWheelDeltaPx(dy);
+    }, { passive: false });
+
+    wheelTrack.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      const now = performance.now();
+      wheelLastTouchEndAt = now;
+      if (e.touches.length === 0) {
+        wheelTrack.classList.remove('active');
+        if (wheelTotalMove < 8 && (now - wheelStartTime) < 240) {
+          mouseClick('middle');
+          return;
+        }
+        if ((now - wheelLastMoveAt) < 90 && Math.abs(wheelVelY) > 0.22) {
+          startWheelFling(wheelVelY);
+        }
+      }
+    }, { passive: false });
+
+    wheelTrack.addEventListener('touchcancel', () => {
+      wheelTrack.classList.remove('active');
+      stopWheelFling();
+    });
+
+    // Desktop mouse fallback on wheel track
+    let wheelDeskDown = false;
+    wheelTrack.addEventListener('mousedown', (e) => {
+      if (performance.now() - wheelLastTouchEndAt < 600) return;
+      stopWheelFling();
+      wheelDeskDown = true;
+      const now = performance.now();
+      wheelStartTime = now;
+      wheelLastMoveAt = now;
+      wheelLastY = e.clientY;
+      wheelTotalMove = 0;
+      wheelVelY = 0;
+      wheelAcc = 0;
+      wheelTrack.classList.add('active');
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!wheelDeskDown) return;
+      const now = performance.now();
+      const dy = e.clientY - wheelLastY;
+      const dt = Math.max(1, now - wheelLastMoveAt);
+      wheelLastY = e.clientY;
+      wheelLastMoveAt = now;
+      wheelTotalMove += Math.abs(dy);
+      wheelVelY = wheelVelY * 0.45 + (dy / dt) * 0.55;
+      applyWheelDeltaPx(dy);
+    });
+    window.addEventListener('mouseup', () => {
+      if (!wheelDeskDown) return;
+      wheelDeskDown = false;
+      wheelTrack.classList.remove('active');
+      const now = performance.now();
+      if (wheelTotalMove < 6 && (now - wheelStartTime) < 240) {
+        mouseClick('middle');
+        return;
+      }
+      if ((now - wheelLastMoveAt) < 90 && Math.abs(wheelVelY) > 0.22) {
+        startWheelFling(wheelVelY);
+      }
+    });
+
     // Desktop mouse fallback testing on touchpad
     let deskDown = false;
     let deskMoved = 0;
@@ -1482,14 +1705,24 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       if (deskMoved < 4) mouseClick('left');
     });
 
-    function setBleStatus(connected) {
+    async function enterBootloaderMode() {
+      if (!confirm('펌웨어 업로드를 위해 ESP32-S3를 ROM 부트로더(COM 포트) 모드로 재부팅할까요?')) {
+        return;
+      }
+      await postForm('/api/bootloader', {}, false);
+    }
+
+    function setBleStatus(connected, isBoot) {
       bleConnected = connected;
       bleBadge.classList.toggle('connected', connected);
-      bleStatusText.textContent = connected ? '연결됨' : '대기 중';
+      bleStatusText.textContent = connected ? (isBoot ? 'USB (BIOS)' : 'USB 연결') : '대기 중';
       if (!connected && (dragLocked || tapDragging)) {
         dragLocked = false;
         tapDragging = false;
         updateDragUi();
+      }
+      if (!connected) {
+        stopWheelFling();
       }
     }
 
@@ -1497,7 +1730,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       try {
         const res = await fetch('/api/status');
         const data = await res.json();
-        setBleStatus(!!data.connected);
+        setBleStatus(!!data.connected, !!data.boot);
       } catch (_) {
       }
     }
